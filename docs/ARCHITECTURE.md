@@ -275,7 +275,7 @@ The university logo is **never redrawn**: the header and footer show the officia
 
 ## 10. Configuration points (no code changes needed)
 
-Dates, deadlines, open/closed, word limits, team-size limits, mandatory video/GitHub links, contact details, social links, logos, all website text, faculties, themes, committee, admin users, roles and their permissions, online tracking on/off, student accounts on/off and e-mail domain — all in the dashboard.
+Dates, deadlines, open/closed, word limits, team-size limits, contact details, social links, logos, all website text, faculties, themes, committee, admin users, roles and their permissions, online tracking on/off, student accounts on/off and e-mail domain — all in the dashboard.
 
 Environment: the connection settings in `.env.example`; optional `ADMIN_SETUP_TOKEN`, `ADMIN_IDLE_TIMEOUT_MINUTES`, `ADMIN_MAX_SESSION_HOURS`, `DATABASE_CA_CERT`.
 

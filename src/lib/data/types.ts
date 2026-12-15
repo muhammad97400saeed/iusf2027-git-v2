@@ -193,8 +193,9 @@ export function toFormSettings(s: SiteSettings): FormSettings {
     projectWordLimit: s.project_word_limit,
     minTeamMembers: s.min_team_members,
     maxTeamMembers: s.max_team_members,
-    requireVideoUrl: s.require_video_url,
-    requireGithubUrl: s.require_github_url,
+    // Always required in the project form, whatever site_settings.require_*_url says.
+    requireVideoUrl: true,
+    requireGithubUrl: true,
   };
 }
 

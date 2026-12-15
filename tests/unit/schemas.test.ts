@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { validateAbstract, validateProject, type MemberInput } from "@/lib/validation/schemas";
-import type { FormSettings } from "@/lib/data/types";
+import { FALLBACK_SETTINGS, toFormSettings, type FormSettings } from "@/lib/data/types";
 
 const settings: FormSettings = {
   abstractWordLimit: 250,
@@ -119,5 +119,11 @@ describe("validateProject", () => {
     expect(!r.ok && r.errors.video_url).toBe("required");
     expect(!r.ok && r.errors.github_url).toBe("required");
     expect(validateProject(project({ video_url: "", github_url: "" }), settings, ctx).ok).toBe(true);
+  });
+  it("always requires both links on the website, also when the stored settings do not", () => {
+    const site = toFormSettings({ ...FALLBACK_SETTINGS, require_video_url: false, require_github_url: false });
+    const r = validateProject(project({ video_url: "", github_url: " " }), site, ctx);
+    expect(!r.ok && r.errors).toEqual({ video_url: "required", github_url: "required" });
+    expect(validateProject(project(), site, ctx).ok).toBe(true);
   });
 });
