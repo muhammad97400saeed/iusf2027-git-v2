@@ -1,7 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { Prisma } from "@/generated/prisma/client";
 import { guardAction } from "@/lib/auth/admin";
+import type { Db } from "@/lib/db";
+import { dbError } from "@/lib/db/errors";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { getDictionary } from "@/lib/i18n";
 import { env } from "@/lib/env";
@@ -10,9 +13,8 @@ import { done, failed, localeOf, str, type ActionState } from "@/lib/action-stat
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-async function roleExists(supabase: Extract<Awaited<ReturnType<typeof guardAction>>, { ok: true }>["supabase"], key: string) {
-  const { data } = await supabase.from("admin_roles").select("key").eq("key", key).maybeSingle();
-  return Boolean(data);
+async function roleExists(db: Db, key: string) {
+  return (await db.adminRole.count({ where: { key } })) > 0;
 }
 
 export async function createAdmin(_prev: ActionState, form: FormData): Promise<ActionState> {
@@ -30,7 +32,7 @@ export async function createAdmin(_prev: ActionState, form: FormData): Promise<A
   const role = str(form, "role", 60);
   const errors: Record<string, string> = {};
   if (!EMAIL.test(email)) errors.email = t.errors.validation;
-  if (!(await roleExists(guard.supabase, role))) errors.role = t.errors.validation;
+  if (!(await roleExists(guard.db, role))) errors.role = t.errors.validation;
   if (mode === "password") {
     const problem = checkPassword(password, password, email);
     if (problem) errors.password = t.users.passwordHint;
@@ -71,19 +73,19 @@ export async function createAdmin(_prev: ActionState, form: FormData): Promise<A
   }
 
   // Written as the signed-in super admin, so RLS stays the gatekeeper.
-  const { error } = await guard.supabase.from("admin_users").upsert(
-    {
-      user_id: userId,
-      email,
-      full_name: fullName || null,
-      role,
-      is_active: true,
-      created_by: guard.admin.user_id,
-      must_change_password: mode === "password" && isNew,
-    },
-    { onConflict: "user_id" },
-  );
-  if (error) return failed(error.code === "42501" ? t.errors.forbidden : t.errors.generic);
+  const profile = {
+    email,
+    full_name: fullName || null,
+    role,
+    is_active: true,
+    created_by: guard.admin.user_id,
+    must_change_password: mode === "password" && isNew,
+  };
+  try {
+    await guard.db.adminUser.upsert({ where: { user_id: userId }, create: { user_id: userId, ...profile }, update: profile });
+  } catch (e) {
+    return failed(dbError("users", e).code === "42501" ? t.errors.forbidden : t.errors.generic);
+  }
   revalidatePath(`/${locale}/admin/users`);
   return done(!isNew ? t.users.exists : mode === "invite" ? t.users.invited : t.users.created, { created: true });
 }
@@ -98,33 +100,34 @@ export async function updateAdmin(_prev: ActionState, form: FormData): Promise<A
   const self = userId === guard.admin.user_id;
   if (self && ["remove", "deactivate", "role"].includes(intent)) return failed(t.users.notSelf);
 
-  const { data: target } = await guard.supabase.from("admin_users").select("user_id, email").eq("user_id", userId).maybeSingle();
-  if (!target) return failed(t.errors.generic);
+  try {
+    const target = await guard.db.adminUser.findUnique({ where: { user_id: userId }, select: { email: true } });
+    if (!target) return failed(t.errors.generic);
 
-  if (intent === "reset") {
-    const { error } = await guard.supabase.auth.resetPasswordForEmail(target.email, {
-      redirectTo: `${env.siteUrl}/auth/callback?next=${encodeURIComponent(`/${locale}/admin/reset-password`)}`,
-    });
-    return error ? failed(t.errors.generic) : done(t.users.resetSent);
-  }
+    if (intent === "reset") {
+      const { error } = await guard.supabase.auth.resetPasswordForEmail(target.email, {
+        redirectTo: `${env.siteUrl}/auth/callback?next=${encodeURIComponent(`/${locale}/admin/reset-password`)}`,
+      });
+      return error ? failed(t.errors.generic) : done(t.users.resetSent);
+    }
 
-  let result;
-  if (intent === "remove") {
-    result = await guard.supabase.from("admin_users").delete().eq("user_id", userId).select("user_id");
-  } else {
-    const patch: Record<string, unknown> = {};
-    if (intent === "role") {
-      const role = str(form, "role", 60);
-      if (!(await roleExists(guard.supabase, role))) return failed(t.errors.validation);
-      patch.role = role;
-    } else if (intent === "activate") patch.is_active = true;
-    else if (intent === "deactivate") patch.is_active = false;
-    else if (intent === "require_change") patch.must_change_password = true;
-    else return failed(t.errors.validation);
-    result = await guard.supabase.from("admin_users").update(patch).eq("user_id", userId).select("user_id");
-  }
-  if (result.error) {
-    return failed(/last active super_admin/.test(result.error.message) ? t.users.lastSuperAdmin : t.errors.generic);
+    if (intent === "remove") {
+      await guard.db.adminUser.deleteMany({ where: { user_id: userId } });
+    } else {
+      const patch: Prisma.AdminUserUncheckedUpdateManyInput = {};
+      if (intent === "role") {
+        const role = str(form, "role", 60);
+        if (!(await roleExists(guard.db, role))) return failed(t.errors.validation);
+        patch.role = role;
+      } else if (intent === "activate") patch.is_active = true;
+      else if (intent === "deactivate") patch.is_active = false;
+      else if (intent === "require_change") patch.must_change_password = true;
+      else return failed(t.errors.validation);
+      await guard.db.adminUser.updateMany({ where: { user_id: userId }, data: patch });
+    }
+  } catch (e) {
+    const { message } = dbError("users", e);
+    return failed(/last active super_admin/.test(message) ? t.users.lastSuperAdmin : t.errors.generic);
   }
   // Deactivated or removed admins lose access on their next request: every
   // page, action and database function re-checks admin_users.

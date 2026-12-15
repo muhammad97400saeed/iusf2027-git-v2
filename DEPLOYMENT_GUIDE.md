@@ -33,7 +33,7 @@ Contents
 
 | Item | Version / notes | Check (💻 Terminal) |
 |---|---|---|
-| Node.js | **20.9 or newer** (22 LTS recommended) — <https://nodejs.org> | `node -v` |
+| Node.js | **20.19+, 22.12+ or 24+** (22 LTS recommended) — <https://nodejs.org> | `node -v` |
 | npm | comes with Node.js | `npm -v` |
 | Git | any recent version — <https://git-scm.com> | `git --version` |
 | Supabase account | <https://supabase.com> (free tier works for testing; see §16 for production) | — |
@@ -52,7 +52,7 @@ Optional, only for the automated test-suites (§15): PostgreSQL 15+ server binar
 ```bash
 unzip iusf2027.zip        # or extract with your file manager
 cd iusf2027
-npm ci                    # installs the exact dependency versions from package-lock.json
+npm ci                    # installs the exact dependency versions from package-lock.json and generates the Prisma Client
 ```
 
 After §3–§6 are done you can run the site locally:
@@ -72,24 +72,31 @@ Useful commands (💻 Terminal, project folder):
 | `npm test` | unit tests (validation, translations, dates, CSV) |
 | `npm run test:db` | database / Row Level Security tests on a local PostgreSQL |
 | `npm run test:e2e` | full browser tests (see `tests/e2e/README.md`) |
-| `npm run admin:create -- …` | create the first super admin (§6.4) |
+| `npm run db:setup` | create the tables, access rules and functions in a new database (§5) |
+| `npm run db:seed` | load the initial content into a new database (§5) |
+| `npm run admin:create -- …` | create the first super admin (§6.5) |
 | `npm run db:bundle` | regenerate `supabase/setup-all-in-one.sql` from the migrations |
 
 ---
 
 ## 3. Environment variable configuration
 
-Four variables are required; three more are optional (see `.env.example`):
+Five variables are required; the others are optional (see `.env.example`):
 
 | Name | Where to find the value | Exposed to browsers? |
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase → **Project Settings → Data API** → *Project URL* (e.g. `https://abcd1234.supabase.co`) | yes (safe) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → **Project Settings → API Keys** → *Publishable key* (`sb_publishable_…`) **or** the *Legacy API keys* tab → `anon` `public` | yes (safe — RLS protects data) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → **Project Settings → API Keys** → *Secret key* (`sb_secret_…`) **or** *Legacy API keys* → `service_role` | **NO — server only** |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → **Project Settings → API Keys** → *Secret key* (`sb_secret_…`) **or** *Legacy API keys* → `service_role`. Used to create admin accounts | **NO — server only** |
+| `DATABASE_URL` | Supabase → **Connect** (top of the project page) → *Transaction pooler*, port **6543**: `postgresql://postgres.YOUR_REF:[YOUR-PASSWORD]@….pooler.supabase.com:6543/postgres`. Replace `[YOUR-PASSWORD]` with the database password from §4 | **NO — server only** |
+| `DIRECT_URL` *(only for `npm run db:setup`, §5)* | the same page → *Session pooler*, port **5432**, with the same password. The website never uses it, so do not add it on Vercel | **NO — server only** |
 | `NEXT_PUBLIC_SITE_URL` | the public address of the site, no trailing slash (`http://localhost:3000` locally, `https://iusf2027.example.edu.eg` in production) | yes |
+| `DATABASE_CA_CERT` *(optional)* | the text of the certificate from Supabase → **Project Settings → Database → SSL Configuration**. Connections to Supabase are always encrypted; with this set, the server's identity is verified too | no |
 | `ADMIN_SETUP_TOKEN` *(optional, temporary)* | a random secret of 24+ characters you generate (§6.5). Enables the one-time *Create the first Super Admin* page. **Delete it after use.** | **NO — server only** |
 | `ADMIN_IDLE_TIMEOUT_MINUTES` *(optional)* | minutes without activity before an admin is signed out — default **30** (5–1440) | no |
 | `ADMIN_MAX_SESSION_HOURS` *(optional)* | hours after sign-in before an admin must sign in again — default **12** (1–720) | no |
+
+**Special characters in the database password** must be percent-encoded in `DATABASE_URL` and `DIRECT_URL`: `@` → `%40`, `#` → `%23`, `$` → `%24`, `%` → `%25`, `^` → `%5E`, `&` → `%26`, `/` → `%2F`, `?` → `%3F`. For example, `p@ss#1` becomes `p%40ss%231`. A password of letters and digits only avoids this.
 
 Generate a setup token (💻 Terminal): `node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"`
 
@@ -99,7 +106,7 @@ Generate a setup token (💻 Terminal): `node -e "console.log(require('crypto').
 cp .env.example .env.local
 ```
 
-Open `.env.local` in a text editor and paste the values. **Never** commit `.env.local` (it is already in `.gitignore`), never paste the service role / secret key into any variable that starts with `NEXT_PUBLIC_`, and never share it in chat or e-mail.
+Open `.env.local` in a text editor and paste the values. **Never** commit `.env.local` (it is already in `.gitignore`), never paste the service role / secret key or the database connection string into any variable that starts with `NEXT_PUBLIC_`, and never share it in chat or e-mail.
 
 > `NEXT_PUBLIC_*` values are embedded at **build time**. After changing them on Vercel you must **redeploy** (§12).
 
@@ -112,16 +119,18 @@ Open `.env.local` in a text editor and paste the values. **Never** commit `.env.
 1. **New project**.
 2. *Organization*: your university organisation (create one if needed).
 3. *Name*: `iusf2027`.
-4. *Database password*: click **Generate**, then store it in your password manager (needed for the CLI and backups).
+4. *Database password*: click **Generate**, then store it in your password manager (needed for `DATABASE_URL`, the CLI and backups).
 5. *Region*: the one closest to your users — for Egypt, **Central EU (Frankfurt)** (`eu-central-1`) is a good choice. Remember it; Vercel will use a matching region (§9).
 6. **Create new project** and wait ~2 minutes until the status is *Healthy*.
-7. Copy the URL and keys described in §3 into `.env.local`.
+7. Copy the URL, the keys and the database connection strings described in §3 into `.env.local`.
 
 ---
 
 ## 5. Database setup and migrations
 
-The schema lives in `supabase/migrations/` and is applied in file-name order:
+Two steps: first the **structure**, from `supabase/migrations/` (Option A, B or C), then the **initial content**, from the Prisma seeder.
+
+The migration files are applied in file-name order:
 
 | File | Contents |
 |---|---|
@@ -129,22 +138,46 @@ The schema lives in `supabase/migrations/` and is applied in file-name order:
 | `20261212000200_security.sql` | roles helpers, **Row Level Security** on every table, grants |
 | `20261212000300_functions.sql` | `submit_abstract`, `submit_project`, rate limiter, admin list/search/status/stats functions |
 | `20261212000400_storage.sql` | `public-media` storage bucket + policies |
-| `20261212000500_initial_content.sql` | the 8 faculties, 27 themes extracted from `proj.docx`, settings, homepage text, committee |
+| `20261212000500_initial_content.sql` | empty: the initial content moved to the seeder. The file stays because existing databases have it in their migration history |
 | `20261213000600_access_control.sql` | roles & permission matrix (Super Admin, Conference Admin, Reviewer, Read-Only Admin + custom roles), reviewer assignments and evaluations, contact-data masking, secure status tracking, audit log, forced password change, optional student accounts; rewrites every policy and admin function to check permissions |
+| `20261215000700_tighten_rights.sql` | removes default rights on the role tables that nobody needs |
 
-Every file is **idempotent** (safe to run twice) and the initial content never overwrites later edits made in the dashboard.
+Every file is **idempotent** (safe to run twice).
 
-> **Upgrading a site that already runs the previous version?** Apply only `20261213000600_access_control.sql` (🗄️ SQL Editor, or `npx supabase db push`). Existing *editor* accounts become *Conference Admins*; submissions made before the upgrade have no tracking key, so those teams check their status with the leader's student ID + WhatsApp number.
+> **Upgrading a site that already has its content?** Add `DATABASE_URL` on Vercel (§11) **before** deploying this version, otherwise the site shows *This site needs to be configured*. Then apply `20261215000700_tighten_rights.sql` (below, *a single file*); it only removes rights that the website does not use. No seeding is needed.
+>
+> **Upgrading from the version without roles and permissions?** Also apply `20261213000600_access_control.sql` (🗄️ SQL Editor, or `npx supabase db push`). Existing *editor* accounts become *Conference Admins*; submissions made before the upgrade have no tracking key, so those teams check their status with the leader's student ID + WhatsApp number.
 
-Choose **one** of the two options.
+Choose **one** of the three options.
 
-### Option A — Supabase SQL Editor (no tools needed)
+### Option A — One command, through Prisma (recommended)
+
+💻 Terminal (project folder, with `DIRECT_URL` in `.env.local`, §3):
+
+```bash
+npm run db:setup
+```
+
+It prints the database it changes; check that it is the one you mean:
+
+```
+Setting up YOUR-POOLER-HOST.pooler.supabase.com:5432/postgres
+Script executed successfully.
+```
+
+All migration files are sent as one unit: after an error, nothing has been created. To apply *a single file*, for example one that is added later:
+
+```bash
+npx prisma db execute --config prisma/setup.config.ts --file supabase/migrations/FILE_NAME.sql
+```
+
+### Option B — Supabase SQL Editor
 
 1. 💻 Terminal (only if you edited a migration): `npm run db:bundle`
 2. Open `supabase/setup-all-in-one.sql` in a text editor, select all, copy.
 3. 🗄️ SQL Editor → *New query* → paste → **Run**. You should see *Success. No rows returned*.
 
-### Option B — Supabase CLI
+### Option C — Supabase CLI
 
 💻 Terminal (project folder):
 
@@ -154,6 +187,28 @@ npx supabase init                           # only if supabase/config.toml does 
 npx supabase link --project-ref YOUR_REF    # YOUR_REF = the part before .supabase.co; enter the DB password from §4
 npx supabase db push                        # applies all files in supabase/migrations
 ```
+
+Without `login` and `link`, the connection string of `DIRECT_URL` (§3) works too: `npx supabase db push --db-url "postgresql://…:5432/postgres"`.
+
+> Do not use `prisma db push` or `prisma migrate` for this step; they are switched off in `prisma.config.ts`. They would create the tables **without** Row Level Security, open to anyone who has the public API key.
+
+### Load the initial content
+
+💻 Terminal (project folder, with `DATABASE_URL` in `.env.local`):
+
+```bash
+npm run db:seed
+```
+
+This loads the 8 faculties, the 27 themes extracted from `proj.docx`, the settings, the homepage texts and the committee from `prisma/seed-data.ts`. On a new database it prints:
+
+```
+Seeding YOUR-POOLER-HOST.pooler.supabase.com:6543/postgres
+Added: settings 1, faculties 8, themes 27, committee members 6, texts 10.
+Rows that already existed were left unchanged.
+```
+
+The first line names the database that is being filled: check that it is the one you mean. Running the command again never changes existing rows, so edits made in the dashboard are safe. Initial rows that were **deleted** in the dashboard do come back.
 
 ### Verify
 
@@ -326,8 +381,8 @@ git push -u origin main
 1. **Import Git Repository** → choose `iusf2027` (grant Vercel access to the repository if asked).
 2. *Framework Preset*: **Next.js** (auto-detected). Leave *Build Command*, *Output Directory* and *Install Command* on their defaults.
 3. *Root Directory*: `./`
-4. Expand **Environment Variables** and add the four variables from §11 **before** the first deploy.
-5. After the project is created: **Settings → Functions → Function Region** → choose the region nearest your Supabase region (e.g. **Frankfurt, Germany — fra1** for `eu-central-1`).
+4. Expand **Environment Variables** and add the five required variables from §11 **before** the first deploy.
+5. After the project is created: **Settings → Functions → Function Region** → choose the region nearest your Supabase region (e.g. **Frankfurt, Germany — fra1** for `eu-central-1`). This matters: every database query makes several round trips, so a distant region slows down every page.
 6. **Settings → General → Node.js Version**: 22.x (or 20.x).
 
 ---
@@ -364,11 +419,13 @@ git push -u origin content-update      # Vercel builds a Preview URL; review it,
 | `NEXT_PUBLIC_SUPABASE_URL` | ✔ | ✔ | ✔ |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ✔ | ✔ | ✔ |
 | `SUPABASE_SERVICE_ROLE_KEY` | ✔ (mark **Sensitive**) | ✔ (Sensitive) | ✔ |
+| `DATABASE_URL` (*Transaction pooler*, port 6543) | ✔ (mark **Sensitive**) | ✔ (Sensitive) | ✔ |
 | `NEXT_PUBLIC_SITE_URL` | `https://your-final-domain` | your preview URL or leave the production one | `http://localhost:3000` |
 | `ADMIN_SETUP_TOKEN` | only during first setup (§6.5), Sensitive — then delete | — | — |
+| `DATABASE_CA_CERT` | optional | optional | optional |
 | `ADMIN_IDLE_TIMEOUT_MINUTES` / `ADMIN_MAX_SESSION_HOURS` | optional | optional | optional |
 
-Tip: to use a separate Supabase project for previews, give Preview its own three Supabase values.
+Tip: to use a separate Supabase project for previews, give Preview its own four Supabase values (URL, both keys and `DATABASE_URL`). Otherwise previews read and write the production database.
 
 To pull the same values into a local `.env.local` later (💻 Terminal): `npx vercel link` then `npx vercel env pull .env.local`.
 
@@ -464,7 +521,8 @@ curl "https://YOUR-REF.supabase.co/rest/v1/abstract_submissions?select=*" \
   Keep backups outside the Git repository (they contain personal data).
 - **Restore** a data dump into an empty project that already has the migrations: 🗄️ SQL Editor → paste the data file → Run (or `psql "<connection string>" -f data.sql`).
 - **Admin hygiene.** Review *Admin users* each month; deactivate people who no longer need access; keep at least two super admins.
-- **Updates.** Monthly (💻 Terminal): `npm outdated`, update patch/minor versions, run the tests, deploy through a Preview first.
+- **Updates.** Monthly (💻 Terminal): `npm outdated`, update patch/minor versions, run the tests, deploy through a Preview first. Keep `prisma`, `@prisma/client` and `@prisma/adapter-pg` on the same **7.x** version. The Prisma CLI may suggest installing `prisma@latest`; in December 2026 that is a release candidate of version 8, so do not follow the suggestion without testing.
+- **Database password.** If you reset it (Supabase → Project Settings → Database), update `DATABASE_URL` on Vercel and in `.env.local`, then **Redeploy**.
 - **Monitoring.** Vercel → *Logs* for server errors; Supabase → *Logs* / *Reports* for the database. Watch the *Awaiting review* tile on the dashboard during the review period.
 - **After the event.** Set *Accept new submissions* off (Settings), export everything, then decide with the university how long personal data (names, student IDs, WhatsApp numbers) is kept.
 
@@ -474,11 +532,14 @@ curl "https://YOUR-REF.supabase.co/rest/v1/abstract_submissions?select=*" \
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Site shows **"This site needs to be configured"** | `NEXT_PUBLIC_SUPABASE_URL` / `_ANON_KEY` missing at build time | Add them (§11) and **Redeploy** (§12). |
-| Pages show "Something went wrong"; Vercel logs say `Could not load settings: relation "public.site_settings" does not exist` | Migrations not applied | Run §5. |
+| Site shows **"This site needs to be configured"** | `NEXT_PUBLIC_SUPABASE_URL` / `_ANON_KEY` missing at build time, or `DATABASE_URL` missing | Add them (§11) and **Redeploy** (§12). |
+| Pages show "Something went wrong"; Vercel logs say ``The table `public.site_settings` does not exist in the current database`` | Migrations not applied | Run §5. |
+| The site opens, but there are no faculties, themes or texts | The initial content was not loaded | `npm run db:seed` (§5). |
+| Logs: `DATABASE_URL is not a valid postgresql:// connection string` | Special characters in the password are not percent-encoded, or the value is not a connection string | §3. |
+| Logs: `Can't reach database server at …` | Wrong host or port; the project is paused; or the *Direct connection* string (`db.YOUR_REF.supabase.co`) is used, which needs IPv6 | Use the *Transaction pooler* string (§3); restore a paused project in the Supabase dashboard. |
+| Logs: `Authentication failed against the database server` | Wrong database password, or it was reset | Update `DATABASE_URL` (§3, §16), redeploy. |
 | Logs: `Invalid API key` / `JWT invalid` | Wrong key pasted, or keys from another project | Copy the keys again from the same project (§3); redeploy. |
-| Form shows "The website is not connected to its database yet" | `SUPABASE_SERVICE_ROLE_KEY` missing on the server | Add it to Vercel (Production + Preview), redeploy. |
-| Form shows "The submission could not be saved"; logs: `permission denied for function submit_abstract` | The *publishable/anon* key was pasted into `SUPABASE_SERVICE_ROLE_KEY` | Use the *secret* / `service_role` key there. |
+| *Admin users* says "Creating accounts needs SUPABASE_SERVICE_ROLE_KEY on the server" | The key is missing on the server | Add it to Vercel (Production + Preview), redeploy. |
 | Admin sign-in loops back to the login page | Cookies blocked, or `NEXT_PUBLIC_SUPABASE_URL` differs between build and runtime | Same URL everywhere; redeploy; allow cookies for the domain. |
 | "No admin access" after signing in | The account has no row in `admin_users`, or it was deactivated | §6.5 (script or SQL), or reactivate under *Admin users*. |
 | An admin sees "You do not have permission to open this page" | Their role lacks that permission | Change their role, or the role's permissions (*Roles & permissions*). |
@@ -491,8 +552,9 @@ curl "https://YOUR-REF.supabase.co/rest/v1/abstract_submissions?select=*" \
 | Tracking: "Too many unsuccessful attempts" | 8 wrong attempts on that reference within an hour | Wait an hour; check the key on the receipt. |
 | Reset e-mails never arrive | Built-in mailer rate limit | Configure SMTP (§6.3); check Authentication → Logs. |
 | Logo/banner upload: "The image could not be uploaded" | Bucket missing, file >5 MB, or not PNG/JPEG/WebP | Re-run `20261212000400_storage.sql`; use a smaller PNG/JPEG/WebP. |
+| `npm run db:setup` stops with `P1000` or `P1013` | The password in `DIRECT_URL` is wrong, or has special characters that are not percent-encoded | Correct it (§3) and run the command again; nothing was created. |
 | `supabase link` fails with password error | Wrong database password | Reset it in Supabase → Project Settings → Database. |
-| `supabase db push`: "Remote migration versions not found in local migrations directory" | Migrations were first applied through the SQL Editor | Use Option A only, or run `npx supabase migration repair --status applied 20261212000100 20261212000200 20261212000300 20261212000400 20261212000500 20261213000600`. |
+| `supabase db push`: "Remote migration versions not found in local migrations directory" | The tables were created with Option A or B (§5), which keep no migration history | Keep using Option A or B, or run `npx supabase migration repair --status applied 20261212000100 20261212000200 20261212000300 20261212000400 20261212000500 20261213000600 20261215000700`. |
 | Vercel build: `Node.js version … is not supported` | Old Node selected | Settings → General → Node.js 20.x or 22.x. |
 | Domain stuck on *Invalid Configuration* | DNS record missing / not propagated | Check the CNAME/A record (§13); wait up to 24 h for DNS. |
 | Students see "Too many submissions from this network" | Rate limit (8 submissions / 10 min per network) hit, e.g. a whole computer lab behind one IP | Wait 10 minutes, or raise `RATE_LIMIT.max` in `src/actions/submit.ts` and redeploy. |

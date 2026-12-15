@@ -5,16 +5,14 @@ import { requireAdminPage } from "@/lib/auth/admin";
 import { Forbidden, PageHeader } from "@/components/admin/AdminShell";
 import { ContentBlockForm } from "@/components/admin/Editors";
 import { CONTENT_TOKENS } from "@/lib/content";
-import type { ContentBlock } from "@/lib/data/types";
 
 export default async function ContentAdmin({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const t = getDictionary(locale).admin;
-  const { supabase, allowed } = await requireAdminPage(locale, "content.manage");
+  const { db, allowed } = await requireAdminPage(locale, "content.manage");
   if (!allowed) return <Forbidden message={t.errors.forbidden} />;
-  const { data } = await supabase.from("content_blocks").select("*").order("sort_order");
-  const blocks = (data ?? []) as ContentBlock[];
+  const blocks = await db.contentBlock.findMany({ orderBy: { sort_order: "asc" } });
   const groups = [...new Set(blocks.map((b) => b.group_name))];
   const groupLabel = (g: string) => (t.content.groups as Record<string, string>)[g] ?? g;
   return (

@@ -6,7 +6,7 @@ import { SetupRequired } from "@/components/site/SetupRequired";
 import { isLocale, pick } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n";
 import { getContent, getFaculties, getSettings } from "@/lib/data/public";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isConfigured } from "@/lib/env";
 import { contentText } from "@/lib/content";
 
 export default async function SiteLayout({
@@ -19,7 +19,7 @@ export default async function SiteLayout({
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const t = getDictionary(locale);
-  if (!isSupabaseConfigured()) return <SetupRequired locale={locale} />;
+  if (!isConfigured()) return <SetupRequired locale={locale} />;
 
   const [settings, faculties, content] = await Promise.all([getSettings(), getFaculties(), getContent()]);
   const navFaculties = faculties.map((f) => ({

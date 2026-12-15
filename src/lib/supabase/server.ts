@@ -4,8 +4,9 @@ import { cookies } from "next/headers";
 import { env } from "@/lib/env";
 
 /**
- * Per-request client bound to the signed-in admin's session cookies.
- * All queries run as that user, so RLS enforces their role.
+ * Per-request client bound to the visitor's session cookies, for signing in
+ * and out and for image uploads (as that user, so the storage policies apply).
+ * Tables are read and written with Prisma: see src/lib/db.
  */
 export async function createSessionClient() {
   const cookieStore = await cookies();

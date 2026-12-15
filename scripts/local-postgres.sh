@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Starts a throwaway PostgreSQL cluster for the database test-suite and
-# applies the Supabase emulation layer + all migrations.
+# Starts a throwaway PostgreSQL cluster for the database test-suite, applies
+# the Supabase emulation layer + all migrations and runs the Prisma seeder.
 #
-#   scripts/local-postgres.sh start   # create cluster (if needed), start, migrate
-#   scripts/local-postgres.sh reset   # drop & recreate the test database, migrate
+#   scripts/local-postgres.sh start   # create cluster (if needed), start, migrate, seed
+#   scripts/local-postgres.sh reset   # drop & recreate the test database, migrate, seed
 #   scripts/local-postgres.sh stop
 #
 # Requires PostgreSQL 15+ server binaries (initdb, pg_ctl) on the machine.
@@ -38,6 +38,8 @@ reset() {
   for f in "$ROOT"/supabase/migrations/*.sql; do
     psql_admin -d "$DB" -f "$f" >/dev/null
   done
+  # Set explicitly, so a DATABASE_URL in your shell or .env.local is never used here.
+  (cd "$ROOT" && DATABASE_URL="postgres://postgres@127.0.0.1:$PGPORT/$DB" npx prisma db seed >/dev/null)
   echo "Database ready: postgres://postgres@127.0.0.1:$PGPORT/$DB"
 }
 

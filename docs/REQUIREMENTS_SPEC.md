@@ -83,7 +83,7 @@ The source gives titles only (no descriptions); the site shows titles only.
 4. Smart Pharmacy for a Sustainable Future: AI and Green Innovation — الصيدلة الذكية لمستقبل مستدام: الذكاء الاصطناعي والابتكار الأخضر
 
 ### 4.4 Business Administration and Economics (images 3 + 2 — two-page Arabic memo signed by the Dean, أ.د/ نيفين طريح)
-Introduction (تمهيد), 8 themes each with a description, and a "Nature of contributions and implementation" section (طبيعة المشاركات وآليات التنفيذ) — all transcribed in full into the seed (`supabase/seed.sql`). Theme titles:
+Introduction (تمهيد), 8 themes each with a description, and a "Nature of contributions and implementation" section (طبيعة المشاركات وآليات التنفيذ) — all transcribed in full into the seed (`prisma/seed-data.ts`). Theme titles:
 1. تحويل بيانات الأعمال إلى قرارات ذكية باستخدام الذكاء الاصطناعي
 2. ابتكار حلول مالية رقمية لتعزيز الشمول المالي وتيسير الخدمات المصرفية
 3. تصميم مشروعات خضراء لتحويل الموارد المهدرة إلى فرص اقتصادية مستدامة

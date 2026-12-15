@@ -13,14 +13,19 @@
     "test:e2e": "scripts/run-e2e.sh",
     "test:a11y": "python3 tests/e2e/a11y.py",
     "test:all": "npm run typecheck && npm run lint && npm test && npm run test:db && npm run test:e2e",
-    "admin:create": "node --env-file=.env.local scripts/create-admin.mjs",
-    "db:bundle": "node scripts/bundle-migrations.mjs"
+    "admin:create": "tsx --env-file=.env.local scripts/create-admin.ts",
+    "db:bundle": "node scripts/bundle-migrations.mjs",
+    "db:setup": "node scripts/bundle-migrations.mjs && prisma db execute --config prisma/setup.config.ts --file supabase/setup-all-in-one.sql",
+    "db:seed": "prisma db seed",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@fontsource-variable/readex-pro": "^5.3.1",
     "@fontsource/newsreader": "^5.3.1",
     "@fontsource/noto-naskh-arabic": "^5.3.1",
     "@fontsource/playfair-display": "^5.3.1",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "exceljs": "^4.4.0",
@@ -32,6 +37,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@next/env": "16.5.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
@@ -41,15 +47,17 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "pg": "^8.23.1",
+    "prisma": "^7.10.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.2"
   },
   "engines": {
-    "node": ">=20.9.0"
+    "node": "^20.19 || ^22.12 || >=24.0"
   },
   "overrides": {
+    "effect": "^3.22.6",
     "unzipper": "^0.12.5",
     "uuid": "^11.1.1"
   }

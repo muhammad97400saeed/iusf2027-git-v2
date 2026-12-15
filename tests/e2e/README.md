@@ -2,7 +2,7 @@
 
 `npm run test:e2e` (= `scripts/run-e2e.sh`) does the following on a fresh local database:
 
-1. `scripts/local-postgres.sh start` — creates a throwaway PostgreSQL cluster in `/tmp/iusf-pgdata`, loads `tests/db/supabase-stub.sql` (Supabase roles, `auth`, `storage`) and applies every file in `supabase/migrations/`.
+1. `scripts/local-postgres.sh start` — creates a throwaway PostgreSQL cluster in `/tmp/iusf-pgdata`, loads `tests/db/supabase-stub.sql` (Supabase roles, `auth`, `storage`), applies every file in `supabase/migrations/` and runs the Prisma seeder.
 2. `node tests/e2e/local-env.mjs` — writes `tests/e2e/.env.e2e` (exported into the environment of the build/server, so your own `.env.local` is not touched) with keys signed for the test API, and creates four test accounts:
 
    | Account | Password | Role |
@@ -18,5 +18,7 @@
 6. `python3 tests/e2e/a11y.py` — axe-core WCAG 2.1 A/AA scan.
 
 Requirements: PostgreSQL 15+ server binaries (`initdb`, `pg_ctl`; on Ubuntu `apt install postgresql`), Python 3.10+, `pip install playwright`, Google Chrome at `/usr/bin/google-chrome` (or set `CHROME_PATH`).
+
+The tests use the database in `TEST_DATABASE_URL` (default: the throwaway cluster above). They never use the `DATABASE_URL` of your `.env.local`.
 
 Run a subset: `python3 tests/e2e/e2e.py t_project t_settings` (with the servers running).

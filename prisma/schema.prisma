@@ -1,0 +1,378 @@
+// Prisma models for the IUSF 2027 database.
+//
+// The SQL files in supabase/migrations own the database structure: check
+// constraints, triggers, functions, grants and Row Level Security cannot be
+// expressed here. `prisma migrate` and `prisma db push` are therefore switched
+// off in prisma.config.ts. To change a table: add a SQL migration, mirror the
+// columns here, then run `npx prisma generate` (tests/db/prisma.test.ts checks
+// they match).
+//
+// Field names equal the column names. updated_at / updated_by are set by
+// database triggers, never by the application.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SubmissionStatus {
+  submitted
+  under_review
+  accepted
+  rejected
+  needs_revision
+
+  @@map("submission_status")
+}
+
+// ---------------------------------------------------------------- website content
+
+model Faculty {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug             String   @unique
+  name_en          String
+  name_ar          String
+  short_name_en    String?
+  short_name_ar    String?
+  intro_en         String   @default("")
+  intro_ar         String   @default("")
+  description_en   String   @default("")
+  description_ar   String   @default("")
+  participation_en String   @default("")
+  participation_ar String   @default("")
+  dean_name_en     String?
+  dean_name_ar     String?
+  icon             String   @default("book")
+  banner_url       String?
+  card_image_url   String?
+  sort_order       Int      @default(0)
+  is_published     Boolean  @default(true)
+  created_at       DateTime @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime @default(now()) @db.Timestamptz(6)
+
+  themes    Theme[]
+  abstracts AbstractSubmission[]
+  projects  ProjectFaculty[]
+
+  @@map("faculties")
+}
+
+/// faculty_id null = conference-wide theme.
+model Theme {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  faculty_id     String?  @db.Uuid
+  title_en       String
+  title_ar       String
+  description_en String?
+  description_ar String?
+  areas_en       String[] @default([])
+  areas_ar       String[] @default([])
+  sort_order     Int      @default(0)
+  is_published   Boolean  @default(true)
+  needs_review   Boolean  @default(false)
+  review_note    String?
+  source_ref     String?
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  faculty   Faculty?             @relation(fields: [faculty_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  abstracts AbstractSubmission[]
+  projects  ProjectSubmission[]
+
+  @@map("themes")
+}
+
+/// Single row, id = 1.
+model SiteSettings {
+  id                       Int       @id @default(1) @db.SmallInt
+  short_name               String    @default("IUSF 2027")
+  conference_name_en       String
+  conference_name_ar       String
+  tagline_en               String    @default("")
+  tagline_ar               String    @default("")
+  university_name_en       String    @default("Innovation University")
+  university_name_ar       String    @default("جامعة الابتكار")
+  university_url           String?
+  academic_year            String?
+  start_date               DateTime? @db.Date
+  end_date                 DateTime? @db.Date
+  abstract_deadline        DateTime? @db.Timestamptz(6)
+  project_deadline         DateTime? @db.Timestamptz(6)
+  submissions_open         Boolean   @default(true)
+  abstract_word_limit      Int       @default(250)
+  project_word_limit       Int       @default(250)
+  min_team_members         Int       @default(1)
+  max_team_members         Int?
+  require_video_url        Boolean   @default(false)
+  require_github_url       Boolean   @default(false)
+  venue_en                 String?
+  venue_ar                 String?
+  contact_email            String?
+  contact_phone            String?
+  address_en               String?
+  address_ar               String?
+  social_links             Json      @default("[]")
+  logo_url                 String?
+  logo_light_url           String?
+  updated_at               DateTime  @default(now()) @db.Timestamptz(6)
+  updated_by               String?   @db.Uuid
+  require_student_accounts Boolean   @default(false)
+  tracking_enabled         Boolean   @default(true)
+  student_email_domain     String?
+
+  @@map("site_settings")
+}
+
+model ContentBlock {
+  key        String   @id
+  group_name String   @default("general")
+  label      String
+  help_text  String?
+  value_en   String   @default("")
+  value_ar   String   @default("")
+  multiline  Boolean  @default(true)
+  sort_order Int      @default(0)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_by String?  @db.Uuid
+
+  @@map("content_blocks")
+}
+
+model CommitteeMember {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  group_key    String
+  name_en      String
+  name_ar      String
+  role_en      String   @default("")
+  role_ar      String   @default("")
+  sort_order   Int      @default(0)
+  is_published Boolean  @default(true)
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("committee_members")
+}
+
+// ---------------------------------------------------------------- submissions
+// No grants for anon / authenticated: the website reads and writes these only
+// through the submit_*, track_* and admin_* functions (src/lib/db/functions.ts).
+
+model Team {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  group_name      String
+  supervisor_name String
+  whatsapp        String
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+
+  members  TeamMember[]
+  abstract AbstractSubmission?
+  project  ProjectSubmission?
+
+  @@map("teams")
+}
+
+model TeamMember {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  team_id    String   @db.Uuid
+  student_id String
+  full_name  String
+  is_leader  Boolean  @default(false)
+  position   Int      @db.SmallInt
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  team Team @relation(fields: [team_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([team_id, position], map: "team_members_position_uq")
+  @@map("team_members")
+}
+
+model AbstractSubmission {
+  id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference_code    String           @unique
+  team_id           String           @unique @db.Uuid
+  faculty_id        String           @db.Uuid
+  theme_id          String           @db.Uuid
+  abstract_text     String
+  word_count        Int
+  locale            String           @default("en")
+  status            SubmissionStatus @default(submitted)
+  admin_notes       String?
+  idempotency_key   String           @unique @db.Uuid
+  content_hash      String           @unique
+  submitted_at      DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime         @default(now()) @db.Timestamptz(6)
+  status_changed_at DateTime?        @db.Timestamptz(6)
+  status_changed_by String?          @db.Uuid
+  team_message      String?
+  tracking_key_hash String?
+  /// auth.users.id of the student, when student accounts are on.
+  submitted_by      String?          @db.Uuid
+
+  team    Team    @relation(fields: [team_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  faculty Faculty @relation(fields: [faculty_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  theme   Theme   @relation(fields: [theme_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@map("abstract_submissions")
+}
+
+model ProjectSubmission {
+  id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference_code    String           @unique
+  team_id           String           @unique @db.Uuid
+  theme_id          String           @db.Uuid
+  title             String
+  description       String
+  word_count        Int
+  video_url         String?
+  github_url        String?
+  locale            String           @default("en")
+  status            SubmissionStatus @default(submitted)
+  admin_notes       String?
+  idempotency_key   String           @unique @db.Uuid
+  content_hash      String           @unique
+  submitted_at      DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime         @default(now()) @db.Timestamptz(6)
+  status_changed_at DateTime?        @db.Timestamptz(6)
+  status_changed_by String?          @db.Uuid
+  team_message      String?
+  tracking_key_hash String?
+  /// auth.users.id of the student, when student accounts are on.
+  submitted_by      String?          @db.Uuid
+
+  team      Team             @relation(fields: [team_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  theme     Theme            @relation(fields: [theme_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  faculties ProjectFaculty[]
+
+  @@map("project_submissions")
+}
+
+model ProjectFaculty {
+  project_id String @db.Uuid
+  faculty_id String @db.Uuid
+
+  project ProjectSubmission @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  faculty Faculty           @relation(fields: [faculty_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([project_id, faculty_id])
+  @@map("project_faculties")
+}
+
+/// submission_type ('abstract' | 'project') + submission_id point at either submission table.
+model SubmissionStatusHistory {
+  id              BigInt            @id @default(autoincrement())
+  submission_type String
+  submission_id   String            @db.Uuid
+  from_status     SubmissionStatus?
+  to_status       SubmissionStatus
+  note            String?
+  changed_by      String?           @db.Uuid
+  changed_at      DateTime          @default(now()) @db.Timestamptz(6)
+
+  @@map("submission_status_history")
+}
+
+model SubmissionAssignment {
+  submission_type String
+  submission_id   String   @db.Uuid
+  reviewer_id     String   @db.Uuid
+  assigned_by     String?  @db.Uuid
+  assigned_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  reviewer AdminUser @relation(fields: [reviewer_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([submission_type, submission_id, reviewer_id])
+  @@map("submission_assignments")
+}
+
+model SubmissionReview {
+  submission_type String
+  submission_id   String   @db.Uuid
+  reviewer_id     String   @db.Uuid
+  recommendation  String
+  score           Int?     @db.SmallInt
+  comments        String?
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime @default(now()) @db.Timestamptz(6)
+
+  reviewer AdminUser @relation(fields: [reviewer_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([submission_type, submission_id, reviewer_id])
+  @@map("submission_reviews")
+}
+
+// ---------------------------------------------------------------- administration
+
+model AdminUser {
+  /// auth.users.id (the account itself belongs to Supabase Auth).
+  user_id              String    @id @db.Uuid
+  email                String
+  full_name            String?
+  role                 String    @default("reviewer")
+  is_active            Boolean   @default(true)
+  created_at           DateTime  @default(now()) @db.Timestamptz(6)
+  created_by           String?   @db.Uuid
+  must_change_password Boolean   @default(false)
+  last_sign_in_at      DateTime? @db.Timestamptz(6)
+
+  admin_role  AdminRole              @relation(fields: [role], references: [key], onDelete: Restrict, onUpdate: Cascade)
+  assignments SubmissionAssignment[]
+  reviews     SubmissionReview[]
+
+  @@map("admin_users")
+}
+
+model AdminRole {
+  key            String   @id
+  name_en        String
+  name_ar        String
+  description_en String   @default("")
+  description_ar String   @default("")
+  is_system      Boolean  @default(false)
+  sort_order     Int      @default(100)
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  users       AdminUser[]
+  permissions RolePermission[]
+
+  @@map("admin_roles")
+}
+
+model AdminPermission {
+  key        String  @id
+  group_key  String
+  label_en   String
+  label_ar   String
+  grantable  Boolean @default(true)
+  sort_order Int     @default(0)
+
+  roles RolePermission[]
+
+  @@map("admin_permissions")
+}
+
+model RolePermission {
+  role_key       String
+  permission_key String
+
+  role       AdminRole       @relation(fields: [role_key], references: [key], onDelete: Cascade, onUpdate: Cascade)
+  permission AdminPermission @relation(fields: [permission_key], references: [key], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([role_key, permission_key])
+  @@map("role_permissions")
+}
+
+model AdminAuditLog {
+  id          BigInt   @id @default(autoincrement())
+  actor_id    String?  @db.Uuid
+  actor_email String?
+  action      String
+  target      String?
+  details     Json     @default("{}")
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("admin_audit_log")
+}

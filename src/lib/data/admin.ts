@@ -1,5 +1,7 @@
 import "server-only";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "@/lib/db";
+import { dbError } from "@/lib/db/errors";
+import { callFunction } from "@/lib/db/functions";
 import type { ReviewRecommendation, SubmissionStatus } from "./types";
 
 export type SubmissionType = "abstract" | "project";
@@ -93,13 +95,13 @@ export function cleanFilters(input: Record<string, string | string[] | undefined
 }
 
 export async function listSubmissions(
-  supabase: SupabaseClient,
+  db: Db,
   type: SubmissionType,
   f: ListFilters,
   opts: { full?: boolean; limit?: number; offset?: number } = {},
 ) {
   const pageSize = f.pageSize ?? 25;
-  const { data, error } = await supabase.rpc("admin_list_submissions", {
+  const data = await callFunction(db, "admin_list_submissions", {
     p_type: type,
     p_search: f.search ?? null,
     p_faculty: f.faculty ?? null,
@@ -111,13 +113,12 @@ export async function listSubmissions(
     p_full: opts.full ?? false,
     p_scope: f.scope ?? "all",
   });
-  if (error) throw new Error(error.message);
   return data as { total: number; rows: SubmissionRow[]; masked: boolean; scope: "all" | "mine" | "unassigned" };
 }
 
 /** Full export (permission submissions.export); recorded in the audit log by the database. */
-export async function exportSubmissions(supabase: SupabaseClient, type: SubmissionType, f: ListFilters) {
-  const { data, error } = await supabase.rpc("admin_export_submissions", {
+export async function exportSubmissions(db: Db, type: SubmissionType, f: ListFilters) {
+  const data = await callFunction(db, "admin_export_submissions", {
     p_type: type,
     p_search: f.search ?? null,
     p_faculty: f.faculty ?? null,
@@ -125,19 +126,26 @@ export async function exportSubmissions(supabase: SupabaseClient, type: Submissi
     p_status: f.status ?? null,
     p_sort: f.sort ?? "newest",
   });
-  if (error) throw Object.assign(new Error(error.message), { code: error.code });
   return data as { total: number; rows: SubmissionRow[]; masked: boolean };
 }
 
-export async function getReviewerOptions(supabase: SupabaseClient) {
-  const { data, error } = await supabase.rpc("admin_reviewer_options");
-  if (error) return [] as ReviewerOption[];
-  return (data ?? []) as ReviewerOption[];
+export async function getReviewerOptions(db: Db): Promise<ReviewerOption[]> {
+  try {
+    return ((await callFunction(db, "admin_reviewer_options")) ?? []) as ReviewerOption[];
+  } catch (e) {
+    dbError("reviewer-options", e);
+    return [];
+  }
 }
 
-export async function getMyOverview(supabase: SupabaseClient) {
-  const { data } = await supabase.rpc("admin_my_overview");
-  return (data ?? { assigned: 0, reviewed: 0, abstracts: 0, projects: 0 }) as { assigned: number; reviewed: number; abstracts: number; projects: number };
+export async function getMyOverview(db: Db): Promise<{ assigned: number; reviewed: number; abstracts: number; projects: number }> {
+  const none = { assigned: 0, reviewed: 0, abstracts: 0, projects: 0 };
+  try {
+    return ((await callFunction(db, "admin_my_overview")) ?? none) as typeof none;
+  } catch (e) {
+    dbError("my-overview", e);
+    return none;
+  }
 }
 
 export interface Reports {
@@ -149,10 +157,8 @@ export interface Reports {
   recommendations: Partial<Record<ReviewRecommendation, number>>;
 }
 
-export async function getReports(supabase: SupabaseClient) {
-  const { data, error } = await supabase.rpc("admin_reports");
-  if (error) throw new Error(error.message);
-  return data as Reports;
+export async function getReports(db: Db) {
+  return (await callFunction(db, "admin_reports")) as Reports;
 }
 
 export interface AuditEntry {
@@ -164,17 +170,14 @@ export interface AuditEntry {
   created_at: string;
 }
 
-export async function getAudit(supabase: SupabaseClient, page: number, action: string | null) {
-  const { data, error } = await supabase.rpc("admin_audit_list", { p_limit: 50, p_offset: (page - 1) * 50, p_action: action });
-  if (error) throw new Error(error.message);
+export async function getAudit(db: Db, page: number, action: string | null) {
+  const data = await callFunction(db, "admin_audit_list", { p_limit: 50, p_offset: (page - 1) * 50, p_action: action });
   return data as { total: number; rows: AuditEntry[] };
 }
 
-export async function getSubmission(supabase: SupabaseClient, type: SubmissionType, id: string) {
+export async function getSubmission(db: Db, type: SubmissionType, id: string) {
   if (!UUID.test(id)) return null;
-  const { data, error } = await supabase.rpc("admin_get_submission", { p_type: type, p_id: id });
-  if (error) throw new Error(error.message);
-  return (data ?? null) as SubmissionDetail | null;
+  return (await callFunction(db, "admin_get_submission", { p_type: type, p_id: id })) as SubmissionDetail | null;
 }
 
 export interface DashboardStats {
@@ -194,8 +197,6 @@ export interface DashboardStats {
   reviews: { assigned: number; reviewed: number };
 }
 
-export async function getDashboardStats(supabase: SupabaseClient, days = 60) {
-  const { data, error } = await supabase.rpc("admin_dashboard_stats", { p_days: days });
-  if (error) throw new Error(error.message);
-  return data as DashboardStats;
+export async function getDashboardStats(db: Db, days = 60) {
+  return (await callFunction(db, "admin_dashboard_stats", { p_days: days })) as DashboardStats;
 }

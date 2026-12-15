@@ -4,7 +4,7 @@ import { format, pick, type Locale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n";
 import { requireAdminPage } from "@/lib/auth/admin";
 import { cleanFilters, getReviewerOptions, listSubmissions, type SubmissionType } from "@/lib/data/admin";
-import { SUBMISSION_STATUSES, type Faculty, type Theme } from "@/lib/data/types";
+import { SUBMISSION_STATUSES } from "@/lib/data/types";
 import { formatDateTime } from "@/lib/format";
 import { Forbidden, PageHeader } from "./AdminShell";
 import { SubmissionTable, type TableRow } from "./SubmissionTable";
@@ -21,7 +21,7 @@ export async function SubmissionsList({
 }) {
   const t = getDictionary(locale);
   const s = t.admin.submissions;
-  const { supabase, allowed, has } = await requireAdminPage(locale, ["submissions.view_all", "submissions.review"]);
+  const { db, allowed, has } = await requireAdminPage(locale, ["submissions.view_all", "submissions.review"]);
   if (!allowed) return <Forbidden message={t.admin.errors.forbidden} />;
   const filters = cleanFilters(searchParams);
   const viewAll = has("submissions.view_all");
@@ -33,14 +33,12 @@ export async function SubmissionsList({
     showReviews: viewAll && (has("submissions.assign") || has("submissions.decide") || has("reports.view")),
     isReviewer,
   };
-  const [{ total, rows, masked }, facultiesRes, themesRes, reviewers] = await Promise.all([
-    listSubmissions(supabase, type, filters),
-    supabase.from("faculties").select("id, name_en, name_ar, short_name_en, short_name_ar, sort_order").order("sort_order"),
-    supabase.from("themes").select("id, faculty_id, title_en, title_ar, sort_order").order("sort_order"),
-    can.assign ? getReviewerOptions(supabase) : Promise.resolve([]),
+  const [{ total, rows, masked }, faculties, themes, reviewers] = await Promise.all([
+    listSubmissions(db, type, filters),
+    db.faculty.findMany({ select: { id: true, name_en: true, name_ar: true }, orderBy: { sort_order: "asc" } }),
+    db.theme.findMany({ select: { id: true, faculty_id: true, title_en: true, title_ar: true }, orderBy: { sort_order: "asc" } }),
+    can.assign ? getReviewerOptions(db) : [],
   ]);
-  const faculties = (facultiesRes.data ?? []) as Pick<Faculty, "id" | "name_en" | "name_ar" | "short_name_en" | "short_name_ar">[];
-  const themes = (themesRes.data ?? []) as Pick<Theme, "id" | "faculty_id" | "title_en" | "title_ar">[];
   const visibleThemes = filters.faculty ? themes.filter((th) => th.faculty_id === filters.faculty || th.faculty_id === null) : themes;
 
   const page = filters.page ?? 1;

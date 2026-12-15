@@ -52,6 +52,39 @@ afterAll(async () => {
 });
 
 // ---------------------------------------------------------------------------
+// Supabase gives its API roles every right on new tables, and PostgreSQL lets
+// everyone call new functions. The migrations must leave only what is listed here.
+describe("rights of the API roles", () => {
+  it("visitors change no table, signed-in users only those that admins edit", async () => {
+    const { rows } = await db.query(
+      `select role || ' ' || c.relname || ': ' || string_agg(priv, ' ' order by nr) as rights
+         from pg_class c, unnest(array['anon', 'authenticated']) as role,
+              unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) with ordinality as p(priv, nr)
+        where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and has_table_privilege(role, c.oid, priv)
+        group by role, c.relname order by role, c.relname`,
+    );
+    expect(rows.map((r) => r.rights)).toEqual([
+      "authenticated admin_roles: INSERT UPDATE DELETE",
+      "authenticated admin_users: INSERT UPDATE DELETE",
+      "authenticated committee_members: INSERT UPDATE DELETE",
+      "authenticated content_blocks: INSERT UPDATE DELETE",
+      "authenticated faculties: INSERT UPDATE DELETE",
+      "authenticated role_permissions: INSERT UPDATE DELETE",
+      "authenticated site_settings: UPDATE",
+      "authenticated themes: INSERT UPDATE DELETE",
+    ]);
+  });
+
+  it("only the permission checks of the private schema can be called", async () => {
+    const { rows } = await db.query(
+      `select distinct p.proname as name from pg_proc p, unnest(array['anon', 'authenticated']) as role
+        where p.pronamespace = 'private'::regnamespace and has_function_privilege(role, p.oid, 'EXECUTE') order by 1`,
+    );
+    expect(rows.map((r) => r.name)).toEqual(["current_admin_role", "has_admin_role", "has_any_permission", "has_permission", "is_admin"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 describe("public (anon) access", () => {
   it("reads all published faculties and themes", async () => {
     const r = await asRole(db, "anon", null, async (q) => ({

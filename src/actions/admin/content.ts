@@ -2,10 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import type { Prisma } from "@/generated/prisma/client";
 import { guardAction } from "@/lib/auth/admin";
+import { dbError, type DbError } from "@/lib/db/errors";
 import { getDictionary } from "@/lib/i18n";
 import { FACULTY_ICONS } from "@/lib/data/types";
-import { fromCairoLocalInput } from "@/lib/format";
+import { fromCairoLocalInput, toDbDate } from "@/lib/format";
 import { bool, done, failed, int, lines, localeOf, optStr, str, type ActionState } from "@/lib/action-state";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -17,7 +19,7 @@ function refreshSite() {
   revalidatePath("/", "layout");
 }
 
-function dbMessage(t: ReturnType<typeof getDictionary>["admin"], error: { code?: string; message: string }) {
+function dbMessage(t: ReturnType<typeof getDictionary>["admin"], error: DbError) {
   if (error.code === "42501") return t.errors.forbidden;
   if (error.code === "23505") return `${t.errors.validation} (${error.message})`;
   if (error.code === "23514" || error.code?.startsWith("22")) return t.errors.validation;
@@ -64,8 +66,11 @@ export async function saveFaculty(_prev: ActionState, form: FormData): Promise<A
   const fields = facultyFields(form);
   const errors = validateFaculty(fields, t);
   if (Object.keys(errors).length) return failed(t.errors.validation, errors);
-  const { error } = await guard.supabase.from("faculties").update(fields).eq("id", id);
-  if (error) return failed(dbMessage(t, error));
+  try {
+    await guard.db.faculty.updateMany({ where: { id }, data: fields });
+  } catch (e) {
+    return failed(dbMessage(t, dbError("faculties", e)));
+  }
   refreshSite();
   return done(t.faculties.saved);
 }
@@ -78,10 +83,14 @@ export async function createFaculty(_prev: ActionState, form: FormData): Promise
   const fields = facultyFields(form);
   const errors = validateFaculty(fields, t);
   if (Object.keys(errors).length) return failed(t.errors.validation, errors);
-  const { data, error } = await guard.supabase.from("faculties").insert(fields).select("id").single();
-  if (error) return failed(dbMessage(t, error));
+  let faculty: { id: string };
+  try {
+    faculty = await guard.db.faculty.create({ data: fields, select: { id: true } });
+  } catch (e) {
+    return failed(dbMessage(t, dbError("faculties", e)));
+  }
   refreshSite();
-  redirect(`/${locale}/admin/faculties/${data.id}`);
+  redirect(`/${locale}/admin/faculties/${faculty.id}`);
 }
 
 export async function deleteFaculty(_prev: ActionState, form: FormData): Promise<ActionState> {
@@ -90,9 +99,13 @@ export async function deleteFaculty(_prev: ActionState, form: FormData): Promise
   const guard = await guardAction("faculties.manage");
   if (!guard.ok) return failed(t.errors.forbidden);
   const id = str(form, "id");
-  const { data, error } = await guard.supabase.from("faculties").delete().eq("id", id).select("id");
-  if (error) return failed(error.code === "23503" ? t.faculties.deleteBlocked : dbMessage(t, error));
-  if (!data?.length) return failed(t.errors.forbidden);
+  try {
+    const { count } = await guard.db.faculty.deleteMany({ where: { id } });
+    if (!count) return failed(t.errors.forbidden);
+  } catch (e) {
+    const error = dbError("faculties", e);
+    return failed(error.code === "23503" ? t.faculties.deleteBlocked : dbMessage(t, error));
+  }
   refreshSite();
   redirect(`/${locale}/admin/faculties`);
 }
@@ -128,13 +141,17 @@ export async function uploadFacultyImage(_prev: ActionState, form: FormData): Pr
   const file = form.get("file");
   const problem = checkFile(file, t);
   if (problem) return failed(problem);
+  let url: string;
   try {
-    const url = await uploadImage(guard.supabase, file as File, `faculties/${id}`);
-    const { error } = await guard.supabase.from("faculties").update({ [column]: url }).eq("id", id);
-    if (error) return failed(dbMessage(t, error));
+    url = await uploadImage(guard.supabase, file as File, `faculties/${id}`);
   } catch (e) {
     console.error("[upload]", e);
     return failed(t.errors.uploadFailed);
+  }
+  try {
+    await guard.db.faculty.updateMany({ where: { id }, data: { [column]: url } });
+  } catch (e) {
+    return failed(dbMessage(t, dbError("faculties", e)));
   }
   refreshSite();
   return done(t.faculties.saved);
@@ -146,8 +163,11 @@ export async function removeFacultyImage(_prev: ActionState, form: FormData): Pr
   const guard = await guardAction("faculties.manage");
   if (!guard.ok) return failed(t.errors.forbidden);
   const column = str(form, "column") === "card_image_url" ? "card_image_url" : "banner_url";
-  const { error } = await guard.supabase.from("faculties").update({ [column]: null }).eq("id", str(form, "id"));
-  if (error) return failed(dbMessage(t, error));
+  try {
+    await guard.db.faculty.updateMany({ where: { id: str(form, "id") }, data: { [column]: null } });
+  } catch (e) {
+    return failed(dbMessage(t, dbError("faculties", e)));
+  }
   refreshSite();
   return done(t.faculties.saved);
 }
@@ -181,19 +201,15 @@ export async function saveTheme(_prev: ActionState, form: FormData): Promise<Act
     });
   }
   const id = str(form, "id");
-  if (id) {
-    const { error } = await guard.supabase.from("themes").update(fields).eq("id", id);
-    if (error) return failed(dbMessage(t, error));
-    refreshSite();
-    return done(t.faculties.themes.saved);
-  }
   const facultyId = str(form, "faculty_id");
-  const { error } = await guard.supabase
-    .from("themes")
-    .insert({ ...fields, faculty_id: UUID.test(facultyId) ? facultyId : null });
-  if (error) return failed(dbMessage(t, error));
+  try {
+    if (id) await guard.db.theme.updateMany({ where: { id }, data: fields });
+    else await guard.db.theme.create({ data: { ...fields, faculty_id: UUID.test(facultyId) ? facultyId : null } });
+  } catch (e) {
+    return failed(dbMessage(t, dbError("themes", e)));
+  }
   refreshSite();
-  return done(t.faculties.themes.created, { created: true });
+  return id ? done(t.faculties.themes.saved) : done(t.faculties.themes.created, { created: true });
 }
 
 export async function deleteTheme(_prev: ActionState, form: FormData): Promise<ActionState> {
@@ -201,9 +217,13 @@ export async function deleteTheme(_prev: ActionState, form: FormData): Promise<A
   const t = getDictionary(locale).admin;
   const guard = await guardAction("faculties.manage");
   if (!guard.ok) return failed(t.errors.forbidden);
-  const { data, error } = await guard.supabase.from("themes").delete().eq("id", str(form, "id")).select("id");
-  if (error) return failed(error.code === "23503" ? t.faculties.themes.deleteBlocked : dbMessage(t, error));
-  if (!data?.length) return failed(t.errors.forbidden);
+  try {
+    const { count } = await guard.db.theme.deleteMany({ where: { id: str(form, "id") } });
+    if (!count) return failed(t.errors.forbidden);
+  } catch (e) {
+    const error = dbError("themes", e);
+    return failed(error.code === "23503" ? t.faculties.themes.deleteBlocked : dbMessage(t, error));
+  }
   refreshSite();
   return done(t.faculties.themes.saved, { deleted: true });
 }
@@ -214,13 +234,15 @@ export async function saveContentBlock(_prev: ActionState, form: FormData): Prom
   const t = getDictionary(locale).admin;
   const guard = await guardAction("content.manage");
   if (!guard.ok) return failed(t.errors.forbidden);
-  const { data, error } = await guard.supabase
-    .from("content_blocks")
-    .update({ value_en: str(form, "value_en"), value_ar: str(form, "value_ar") })
-    .eq("key", str(form, "key", 100))
-    .select("key");
-  if (error) return failed(dbMessage(t, error));
-  if (!data?.length) return failed(t.errors.forbidden);
+  try {
+    const { count } = await guard.db.contentBlock.updateMany({
+      where: { key: str(form, "key", 100) },
+      data: { value_en: str(form, "value_en"), value_ar: str(form, "value_ar") },
+    });
+    if (!count) return failed(t.errors.forbidden);
+  } catch (e) {
+    return failed(dbMessage(t, dbError("content", e)));
+  }
   refreshSite();
   return done(t.content.saved);
 }
@@ -242,10 +264,12 @@ export async function saveCommitteeMember(_prev: ActionState, form: FormData): P
   };
   if (fields.name_en.length < 2 || fields.name_ar.length < 2) return failed(t.errors.validation);
   const id = str(form, "id");
-  const { error } = id
-    ? await guard.supabase.from("committee_members").update(fields).eq("id", id)
-    : await guard.supabase.from("committee_members").insert(fields);
-  if (error) return failed(dbMessage(t, error));
+  try {
+    if (id) await guard.db.committeeMember.updateMany({ where: { id }, data: fields });
+    else await guard.db.committeeMember.create({ data: fields });
+  } catch (e) {
+    return failed(dbMessage(t, dbError("committee", e)));
+  }
   refreshSite();
   return done(t.committee.saved, { created: !id });
 }
@@ -255,8 +279,11 @@ export async function deleteCommitteeMember(_prev: ActionState, form: FormData):
   const t = getDictionary(locale).admin;
   const guard = await guardAction("content.manage");
   if (!guard.ok) return failed(t.errors.forbidden);
-  const { error } = await guard.supabase.from("committee_members").delete().eq("id", str(form, "id"));
-  if (error) return failed(dbMessage(t, error));
+  try {
+    await guard.db.committeeMember.deleteMany({ where: { id: str(form, "id") } });
+  } catch (e) {
+    return failed(dbMessage(t, dbError("committee", e)));
+  }
   refreshSite();
   return done(t.committee.saved, { deleted: true });
 }
@@ -306,7 +333,11 @@ export async function saveSettings(_prev: ActionState, form: FormData): Promise<
     tracking_enabled: bool(form, "tracking_enabled"),
   };
   const errors: Record<string, string> = {};
-  const update: Record<string, unknown> = { ...fields };
+  const update: Prisma.SiteSettingsUpdateManyMutationInput = {
+    ...fields,
+    start_date: fields.start_date && toDbDate(fields.start_date),
+    end_date: fields.end_date && toDbDate(fields.end_date),
+  };
   // Student-account mode is a Super Admin decision (the database enforces it too).
   if (guard.admin.permissions.includes("users.manage") && form.get("student_settings") === "1") {
     update.require_student_accounts = bool(form, "require_student_accounts");
@@ -324,12 +355,17 @@ export async function saveSettings(_prev: ActionState, form: FormData): Promise<
   }
   if (fields.university_url && !/^https?:\/\//i.test(fields.university_url)) errors.university_url = t.errors.validation;
   if (fields.contact_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(fields.contact_email)) errors.contact_email = t.errors.validation;
+  if (fields.start_date && !update.start_date) errors.start_date = t.errors.validation;
+  if (fields.end_date && !update.end_date) errors.end_date = t.errors.validation;
   if (fields.start_date && fields.end_date && fields.end_date < fields.start_date) errors.end_date = t.errors.validation;
   if (Object.keys(errors).length) return failed(t.errors.validation, errors);
 
-  const { data, error } = await guard.supabase.from("site_settings").update(update).eq("id", 1).select("id");
-  if (error) return failed(dbMessage(t, error));
-  if (!data?.length) return failed(t.errors.forbidden);
+  try {
+    const { count } = await guard.db.siteSettings.updateMany({ where: { id: 1 }, data: update });
+    if (!count) return failed(t.errors.forbidden);
+  } catch (e) {
+    return failed(dbMessage(t, dbError("settings", e)));
+  }
   refreshSite();
   return done(t.settings.saved);
 }
@@ -340,22 +376,22 @@ export async function uploadLogo(_prev: ActionState, form: FormData): Promise<Ac
   const guard = await guardAction("settings.manage");
   if (!guard.ok) return failed(t.errors.forbidden);
   const column = str(form, "column") === "logo_light_url" ? "logo_light_url" : "logo_url";
-  if (form.get("remove") === "1") {
-    const { error } = await guard.supabase.from("site_settings").update({ [column]: null }).eq("id", 1);
-    if (error) return failed(dbMessage(t, error));
-    refreshSite();
-    return done(t.settings.saved);
+  let url: string | null = null;
+  if (form.get("remove") !== "1") {
+    const file = form.get("file");
+    const problem = checkFile(file, t);
+    if (problem) return failed(problem);
+    try {
+      url = await uploadImage(guard.supabase, file as File, "branding");
+    } catch (e) {
+      console.error("[upload]", e);
+      return failed(t.errors.uploadFailed);
+    }
   }
-  const file = form.get("file");
-  const problem = checkFile(file, t);
-  if (problem) return failed(problem);
   try {
-    const url = await uploadImage(guard.supabase, file as File, "branding");
-    const { error } = await guard.supabase.from("site_settings").update({ [column]: url }).eq("id", 1);
-    if (error) return failed(dbMessage(t, error));
+    await guard.db.siteSettings.updateMany({ where: { id: 1 }, data: { [column]: url } });
   } catch (e) {
-    console.error("[upload]", e);
-    return failed(t.errors.uploadFailed);
+    return failed(dbMessage(t, dbError("settings", e)));
   }
   refreshSite();
   return done(t.settings.saved);

@@ -3,6 +3,9 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
+import { dbAsService, dbAsUser } from "@/lib/db";
+import { dbError } from "@/lib/db/errors";
+import { callFunction } from "@/lib/db/functions";
 import { createSessionClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { getDictionary } from "@/lib/i18n";
@@ -45,6 +48,23 @@ async function clearSessionClock() {
   jar.delete(ADMIN_SEEN_COOKIE);
 }
 
+/**
+ * Account bookkeeping in the database, as the person themselves. It never stops
+ * anyone from signing in or out: a failure is only logged (admin_log_event
+ * refuses people who are not admins, for example).
+ */
+async function record(
+  userId: string,
+  name: "admin_record_sign_in" | "admin_password_changed" | "admin_log_event",
+  args?: { p_action: "sign_out" | "sessions_revoked" },
+) {
+  try {
+    await callFunction(dbAsUser(userId), name, args);
+  } catch (e) {
+    dbError("auth", e);
+  }
+}
+
 export async function signIn(_prev: ActionState, form: FormData): Promise<ActionState> {
   const locale = localeOf(form);
   const t = getDictionary(locale).admin.login;
@@ -59,10 +79,10 @@ export async function signIn(_prev: ActionState, form: FormData): Promise<Action
   }
 
   const supabase = await createSessionClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return failed(error.status === 429 ? t.rateLimited : t.invalid);
 
-  await supabase.rpc("admin_record_sign_in"); // no-op for non-admins
+  await record(data.user.id, "admin_record_sign_in"); // no-op for non-admins
   await startSessionClock();
   redirect(safeNext(str(form, "next", 500), locale));
 }
@@ -70,7 +90,8 @@ export async function signIn(_prev: ActionState, form: FormData): Promise<Action
 export async function signOut(form: FormData) {
   const locale = localeOf(form);
   const supabase = await createSessionClient();
-  await supabase.rpc("admin_log_event", { p_action: "sign_out" });
+  const { data } = await supabase.auth.getUser();
+  if (data.user) await record(data.user.id, "admin_log_event", { p_action: "sign_out" });
   await supabase.auth.signOut({ scope: "local" });
   await clearSessionClock();
   redirect(`/${locale}/admin/login`);
@@ -80,7 +101,8 @@ export async function signOut(form: FormData) {
 export async function signOutEverywhere(form: FormData) {
   const locale = localeOf(form);
   const supabase = await createSessionClient();
-  await supabase.rpc("admin_log_event", { p_action: "sessions_revoked" });
+  const { data } = await supabase.auth.getUser();
+  if (data.user) await record(data.user.id, "admin_log_event", { p_action: "sessions_revoked" });
   await supabase.auth.signOut({ scope: "global" });
   await clearSessionClock();
   redirect(`/${locale}/admin/login?reason=signed_out`);
@@ -120,7 +142,7 @@ export async function updatePassword(_prev: ActionState, form: FormData): Promis
   }
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return failed(/reauth/i.test(error.code ?? error.message) ? getDictionary(locale).admin.account.reauth : t.failed);
-  await supabase.rpc("admin_password_changed");
+  await record(data.user.id, "admin_password_changed");
   await startSessionClock();
   return done(t.done);
 }
@@ -157,7 +179,7 @@ export async function changePassword(_prev: ActionState, form: FormData): Promis
 
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return failed(/reauth/i.test(error.code ?? error.message) ? dict.account.reauth : t.failed);
-  await supabase.rpc("admin_password_changed");
+  await record(user.id, "admin_password_changed");
   await supabase.auth.signOut({ scope: "others" });
   return done(dict.account.changed);
 }
@@ -201,18 +223,17 @@ export async function setupSuperAdmin(_prev: ActionState, form: FormData): Promi
     const exists = /already|exists|registered/i.test(created.error?.message ?? "");
     return failed(exists ? t.exists : format(t.failed, { message: created.error?.message ?? "" }));
   }
-  const { error } = await service.from("admin_users").insert({
-    user_id: created.data.user.id,
-    email,
-    full_name: fullName,
-    role: "super_admin",
-    is_active: true,
-  });
-  if (error) return failed(format(t.failed, { message: error.message }));
+  try {
+    await dbAsService().adminUser.create({
+      data: { user_id: created.data.user.id, email, full_name: fullName, role: "super_admin", is_active: true },
+    });
+  } catch (e) {
+    return failed(format(t.failed, { message: dbError("setup", e).message }));
+  }
 
   const supabase = await createSessionClient();
-  await supabase.auth.signInWithPassword({ email, password });
-  await supabase.rpc("admin_record_sign_in");
+  const { data } = await supabase.auth.signInWithPassword({ email, password });
+  if (data.user) await record(data.user.id, "admin_record_sign_in");
   await startSessionClock();
   redirect(`/${locale}/admin?welcome=1`);
 }

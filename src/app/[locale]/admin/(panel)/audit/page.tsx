@@ -24,13 +24,13 @@ export default async function AuditPage({
   if (!isLocale(locale)) notFound();
   const dict = getDictionary(locale);
   const t = dict.admin.audit;
-  const { supabase, allowed } = await requireAdminPage(locale, "audit.view");
+  const { db, allowed } = await requireAdminPage(locale, "audit.view");
   if (!allowed) return <Forbidden message={dict.admin.errors.forbidden} />;
   const sp = await searchParams;
   const actions = Object.keys(t.actions) as (keyof typeof t.actions)[];
   const action = actions.includes(sp.action as keyof typeof t.actions) ? (sp.action as string) : null;
   const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
-  const { total, rows } = await getAudit(supabase, page, action);
+  const { total, rows } = await getAudit(db, page, action);
   const base = `/${locale}/admin/audit`;
   const href = (p: number) => `${base}?${new URLSearchParams({ ...(action ? { action } : {}), page: String(p) })}`;
   const label = (a: string) => (t.actions as Record<string, string>)[a] ?? a;

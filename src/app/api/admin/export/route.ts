@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import ExcelJS from "exceljs";
 import { can, getAdminContext } from "@/lib/auth/admin";
 import { cleanFilters, exportSubmissions } from "@/lib/data/admin";
+import { dbError } from "@/lib/db/errors";
 import { getDictionary } from "@/lib/i18n";
 import { isLocale, type Locale } from "@/lib/i18n/config";
 import { membersTable, submissionsTable, toCsv } from "@/lib/export";
@@ -31,9 +32,9 @@ export async function GET(request: NextRequest) {
   const filters = cleanFilters(params);
   let rows;
   try {
-    ({ rows } = await exportSubmissions(ctx.supabase, type, filters));
+    ({ rows } = await exportSubmissions(ctx.db, type, filters));
   } catch (e) {
-    const code = (e as { code?: string }).code;
+    const { code } = dbError("export", e);
     return NextResponse.json({ error: code === "42501" ? "forbidden" : "export_failed" }, { status: code === "42501" ? 403 : 500 });
   }
   const main = submissionsTable(type, rows, t, locale);

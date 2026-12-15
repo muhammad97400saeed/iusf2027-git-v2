@@ -1,6 +1,9 @@
 "use server";
 
-import { createServiceClient } from "@/lib/supabase/admin";
+import { dbAsService } from "@/lib/db";
+import { dbError } from "@/lib/db/errors";
+import { callFunction } from "@/lib/db/functions";
+import { databaseUrl } from "@/lib/env";
 import { clientIp, overLimit } from "@/lib/security";
 import type { SubmissionStatus } from "@/lib/data/types";
 
@@ -52,21 +55,21 @@ export async function trackSubmission(_prev: TrackResult | null, form: FormData)
   if (method === "key" ? key.replace(/[^A-Za-z0-9]/g, "").length !== 12 : !studentId || whatsapp.replace(/\D/g, "").length < 8) {
     return fail("missing_proof");
   }
-  const service = createServiceClient();
-  if (!service) return fail("not_configured");
+  if (!databaseUrl()) return fail("not_configured");
   if (await overLimit("track", [await clientIp()], 30, 600)) return fail("rate_limited");
 
-  const { data, error } = await service.rpc("track_submission", {
-    p_reference: reference,
-    p_key: method === "key" ? key : null,
-    p_student_id: method === "leader" ? studentId : null,
-    p_whatsapp: method === "leader" ? whatsapp : null,
-  });
-  if (error || !data) {
-    console.error("[track] database error", error?.message);
+  let result: { ok: boolean; code?: string } & TrackedSubmission;
+  try {
+    result = (await callFunction(dbAsService(), "track_submission", {
+      p_reference: reference,
+      p_key: method === "key" ? key : null,
+      p_student_id: method === "leader" ? studentId : null,
+      p_whatsapp: method === "leader" ? whatsapp : null,
+    })) as typeof result;
+  } catch (e) {
+    dbError("track", e);
     return fail("not_found");
   }
-  const result = data as { ok: boolean; code?: string } & TrackedSubmission;
   if (!result.ok) {
     const code = result.code as TrackError;
     return fail(["invalid_reference", "too_many_attempts", "tracking_disabled"].includes(code) ? code : "not_found");

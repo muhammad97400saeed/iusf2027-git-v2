@@ -3,10 +3,9 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { env, serviceRoleKey } from "@/lib/env";
 
 /**
- * Service-role client. Bypasses RLS — used only by server actions for
- * (1) calling submit_abstract / submit_project / check_rate_limit, which are
- *     not executable by browsers, and
- * (2) creating admin accounts after the caller was verified as super_admin.
+ * Service-role client, used only to create admin accounts in Supabase Auth
+ * after the caller was verified as super_admin (or with the setup token).
+ * Tables are read and written with Prisma: see src/lib/db.
  * Never import this module from a Client Component.
  */
 export function createServiceClient(): SupabaseClient | null {

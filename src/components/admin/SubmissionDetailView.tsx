@@ -15,11 +15,11 @@ import { deleteSubmission } from "@/actions/admin/submissions";
 export async function SubmissionDetailView({ type, id, locale }: { type: SubmissionType; id: string; locale: Locale }) {
   const t = getDictionary(locale);
   const d = t.admin.detail;
-  const { supabase, allowed, has, admin } = await requireAdminPage(locale, ["submissions.view_all", "submissions.review"]);
+  const { db, allowed, has, admin } = await requireAdminPage(locale, ["submissions.view_all", "submissions.review"]);
   if (!allowed) return <Forbidden message={t.admin.errors.forbidden} />;
   const [s, reviewerOptions] = await Promise.all([
-    getSubmission(supabase, type, id),
-    has("submissions.assign") ? getReviewerOptions(supabase) : Promise.resolve([]),
+    getSubmission(db, type, id),
+    has("submissions.assign") ? getReviewerOptions(db) : [],
   ]);
   if (!s) notFound();
   const mine = s.reviews.find((r) => r.reviewer_id === admin?.user_id) ?? null;

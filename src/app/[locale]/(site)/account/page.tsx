@@ -4,6 +4,8 @@ import type { Metadata } from "next";
 import { format, isLocale, pick } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n";
 import { getSettings } from "@/lib/data/public";
+import { dbAsUser } from "@/lib/db";
+import { callFunction } from "@/lib/db/functions";
 import { createSessionClient } from "@/lib/supabase/server";
 import { studentSignOut } from "@/actions/student";
 import { StatusBadge } from "@/components/admin/StatusBadge";
@@ -33,8 +35,7 @@ export default async function StudentAccountPage({ params }: { params: Promise<{
   const supabase = await createSessionClient();
   const { data } = await supabase.auth.getUser();
   if (!data.user) redirect(`/${locale}/account/sign-in`);
-  const { data: rows } = await supabase.rpc("student_my_submissions");
-  const mine = (rows ?? []) as MySubmission[];
+  const mine = ((await callFunction(dbAsUser(data.user.id), "student_my_submissions")) ?? []) as MySubmission[];
 
   return (
     <div className="bg-brand-50 pb-16">

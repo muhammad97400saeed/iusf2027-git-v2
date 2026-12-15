@@ -6,19 +6,17 @@ import { getDictionary } from "@/lib/i18n";
 import { requireAdminPage } from "@/lib/auth/admin";
 import { Forbidden, PageHeader } from "@/components/admin/AdminShell";
 import { FacultyForm, ImageField, ThemeEditor } from "@/components/admin/Editors";
-import type { Faculty, Theme } from "@/lib/data/types";
+import type { Faculty } from "@/lib/data/types";
 
 export default async function FacultyAdmin({ params }: { params: Promise<{ locale: string; id: string }> }) {
   const { locale, id } = await params;
-  if (!isLocale(locale) || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!isLocale(locale) || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) notFound();
   const t = getDictionary(locale).admin;
-  const { supabase, allowed, has } = await requireAdminPage(locale, "faculties.manage");
+  const { db, allowed, has } = await requireAdminPage(locale, "faculties.manage");
   if (!allowed) return <Forbidden message={t.errors.forbidden} />;
-  const [{ data: faculty }, { data: themes }] = await Promise.all([
-    supabase.from("faculties").select("*").eq("id", id).maybeSingle(),
-    supabase.from("themes").select("*").eq("faculty_id", id).order("sort_order"),
-  ]);
-  if (!faculty) notFound();
+  const row = await db.faculty.findUnique({ where: { id }, include: { themes: { orderBy: { sort_order: "asc" } } } });
+  if (!row) notFound();
+  const { themes, ...faculty } = row;
   const f = faculty as Faculty;
   const Back = locale === "ar" ? ArrowRight : ArrowLeft;
   return (
@@ -51,7 +49,7 @@ export default async function FacultyAdmin({ params }: { params: Promise<{ local
       </div>
       <section className="mt-10" aria-labelledby="themes-title">
         <h2 id="themes-title" className="mb-3 text-lg font-semibold text-brand-900">{t.faculties.themes.heading}</h2>
-        <ThemeEditor locale={locale} facultyId={f.id} themes={(themes ?? []) as Theme[]} t={t} />
+        <ThemeEditor locale={locale} facultyId={f.id} themes={themes} t={t} />
       </section>
     </>
   );

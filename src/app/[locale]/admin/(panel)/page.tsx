@@ -23,14 +23,14 @@ export default async function Dashboard({
   if (!isLocale(locale)) notFound();
   const t = getDictionary(locale);
   const d = t.admin.dashboard;
-  const { supabase, has, allowed } = await requireAdminPage(locale);
+  const { db, has, allowed } = await requireAdminPage(locale);
   if (!allowed) return null;
   const welcome = (await searchParams).welcome === "1" && has("users.manage");
   const base = `/${locale}/admin`;
   const showStats = has("reports.view") || has("submissions.view_all");
   const isReviewer = has("submissions.review");
 
-  const myWork = isReviewer ? await getMyOverview(supabase) : null;
+  const myWork = isReviewer ? await getMyOverview(db) : null;
   const reviewerPanel = myWork && (
     <section className="card mb-6 p-6" aria-labelledby="my-work">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -77,13 +77,10 @@ export default async function Dashboard({
     );
   }
 
-  const [stats, review] = await Promise.all([
-    getDashboardStats(supabase, 60),
-    has("faculties.manage")
-      ? supabase.from("themes").select("id", { count: "exact", head: true }).eq("needs_review", true)
-      : Promise.resolve({ count: 0 }),
+  const [stats, flagged] = await Promise.all([
+    getDashboardStats(db, 60),
+    has("faculties.manage") ? db.theme.count({ where: { needs_review: true } }) : 0,
   ]);
-  const flagged = review.count ?? 0;
   const canList = has("submissions.view_all");
   const tiles = [
     { label: d.totals.abstracts, value: stats.totals.abstracts.toLocaleString("en"), href: canList ? `${base}/abstracts` : undefined },

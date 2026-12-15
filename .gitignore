@@ -41,6 +41,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# Prisma Client, rebuilt by `prisma generate` (runs on npm install)
+/src/generated/
+
 # local test artefacts
 /tests/e2e/results.json
 /tests/e2e/.last-export.xlsx

@@ -1,8 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { dbAsService } from "@/lib/db";
 import { createSessionClient } from "@/lib/supabase/server";
-import { createServiceClient } from "@/lib/supabase/admin";
 import { getSettings } from "@/lib/data/public";
 import { getDictionary } from "@/lib/i18n";
 import { format } from "@/lib/i18n/config";
@@ -37,10 +37,11 @@ export async function requestStudentCode(_prev: ActionState, form: FormData): Pr
     return failed(t.rateLimited);
   }
 
-  const service = createServiceClient();
-  const { data: admin } = service
-    ? await service.from("admin_users").select("user_id").ilike("email", email).maybeSingle()
-    : { data: null };
+  const admin = await dbAsService().adminUser.findFirst({
+    // "insensitive" compares with ILIKE, where _ and % are wildcards: escape them.
+    where: { email: { equals: email.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } },
+    select: { user_id: true },
+  });
   if (!admin) {
     const supabase = await createSessionClient();
     const next = safeNext(str(form, "next", 100), locale);

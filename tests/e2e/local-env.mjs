@@ -11,7 +11,8 @@ import fs from "node:fs";
 import pg from "pg";
 import { signJwt, hashPassword } from "./supabase-shim.mjs";
 
-const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://postgres@127.0.0.1:54329/iusf_test";
+// Not DATABASE_URL: that may be your real database, and this creates admins with public passwords.
+const DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgres://postgres@127.0.0.1:54329/iusf_test";
 const far = Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 365 * 5;
 const anon = signJwt({ role: "anon", iss: "supabase-test-shim", iat: 0, exp: far });
 const service = signJwt({ role: "service_role", iss: "supabase-test-shim", iat: 0, exp: far });
@@ -24,6 +25,7 @@ fs.writeFileSync(
     "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321",
     `NEXT_PUBLIC_SUPABASE_ANON_KEY=${anon}`,
     `SUPABASE_SERVICE_ROLE_KEY=${service}`,
+    `DATABASE_URL="${DATABASE_URL}"`,
     "NEXT_PUBLIC_SITE_URL=http://localhost:3000",
     "ADMIN_SETUP_TOKEN=e2e-setup-token-0123456789abcdef",
     "",

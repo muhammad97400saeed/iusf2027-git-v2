@@ -12,7 +12,7 @@
  *
  * NOT for production — the deployed site talks to a real Supabase project.
  *
- *   node tests/e2e/supabase-shim.mjs   (PORT=54321, DATABASE_URL, JWT_SECRET)
+ *   node tests/e2e/supabase-shim.mjs   (SHIM_PORT=54321, TEST_DATABASE_URL, JWT_SECRET)
  */
 import http from "node:http";
 import crypto from "node:crypto";
@@ -21,7 +21,7 @@ import path from "node:path";
 import pg from "pg";
 
 const PORT = Number(process.env.SHIM_PORT ?? 54321);
-const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://postgres@127.0.0.1:54329/iusf_test";
+const DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgres://postgres@127.0.0.1:54329/iusf_test";
 export const JWT_SECRET = process.env.JWT_SECRET ?? "iusf-local-test-secret-with-at-least-32-chars";
 const STORAGE_DIR = process.env.STORAGE_DIR ?? "/tmp/iusf-storage";
 

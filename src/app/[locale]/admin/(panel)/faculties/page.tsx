@@ -6,20 +6,17 @@ import { getDictionary } from "@/lib/i18n";
 import { requireAdminPage } from "@/lib/auth/admin";
 import { Forbidden, PageHeader } from "@/components/admin/AdminShell";
 import { FacultyIcon } from "@/components/ui/FacultyIcon";
-import type { Faculty, Theme } from "@/lib/data/types";
 
 export default async function FacultiesAdmin({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const t = getDictionary(locale).admin;
-  const { supabase, allowed } = await requireAdminPage(locale, "faculties.manage");
+  const { db, allowed } = await requireAdminPage(locale, "faculties.manage");
   if (!allowed) return <Forbidden message={t.errors.forbidden} />;
-  const [{ data: faculties }, { data: themes }] = await Promise.all([
-    supabase.from("faculties").select("*").order("sort_order"),
-    supabase.from("themes").select("id, faculty_id, needs_review, is_published"),
-  ]);
-  const list = (faculties ?? []) as Faculty[];
-  const allThemes = (themes ?? []) as Pick<Theme, "id" | "faculty_id" | "needs_review" | "is_published">[];
+  const faculties = await db.faculty.findMany({
+    include: { themes: { select: { needs_review: true } } },
+    orderBy: { sort_order: "asc" },
+  });
   return (
     <>
       <PageHeader
@@ -33,9 +30,8 @@ export default async function FacultiesAdmin({ params }: { params: Promise<{ loc
         }
       />
       <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {list.map((f) => {
-          const own = allThemes.filter((th) => th.faculty_id === f.id);
-          const review = own.filter((th) => th.needs_review).length;
+        {faculties.map((f) => {
+          const review = f.themes.filter((th) => th.needs_review).length;
           return (
             <li key={f.id}>
               <Link href={`/${locale}/admin/faculties/${f.id}`} className="card flex h-full gap-4 p-5 hover:border-brand-700">
@@ -48,7 +44,7 @@ export default async function FacultiesAdmin({ params }: { params: Promise<{ loc
                     <span className={`badge ${f.is_published ? "bg-verdigris-100 text-verdigris-700" : "bg-brand-100 text-muted"}`}>
                       {f.is_published ? t.faculties.published : t.faculties.unpublished}
                     </span>
-                    <span className="badge bg-brand-100 text-brand-800">{format(t.faculties.themesCount, { n: own.length })}</span>
+                    <span className="badge bg-brand-100 text-brand-800">{format(t.faculties.themesCount, { n: f.themes.length })}</span>
                     {review > 0 && (
                       <span className="badge bg-accent-100 text-accent-700">
                         <TriangleAlert className="size-3" aria-hidden="true" />

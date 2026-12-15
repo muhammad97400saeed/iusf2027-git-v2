@@ -14,10 +14,10 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
   if (!isLocale(locale)) notFound();
   const dict = getDictionary(locale);
   const t = dict.admin;
-  const { admin, supabase } = await requireAdminPage(locale);
+  const { admin, db } = await requireAdminPage(locale);
   if (!admin) notFound();
-  const { data: perms } = await supabase.from("admin_permissions").select("key, label_en, label_ar, sort_order").order("sort_order");
-  const mine = (perms ?? []).filter((p) => admin.permissions.includes(p.key));
+  const permissions = await db.adminPermission.findMany({ orderBy: { sort_order: "asc" } });
+  const mine = permissions.filter((p) => (admin.permissions as string[]).includes(p.key));
 
   return (
     <>

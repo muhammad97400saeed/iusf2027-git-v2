@@ -10,13 +10,13 @@ export default async function CommitteeAdmin({ params }: { params: Promise<{ loc
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const t = getDictionary(locale).admin;
-  const { supabase, allowed } = await requireAdminPage(locale, "content.manage");
+  const { db, allowed } = await requireAdminPage(locale, "content.manage");
   if (!allowed) return <Forbidden message={t.errors.forbidden} />;
-  const { data } = await supabase.from("committee_members").select("*").order("group_key", { ascending: false }).order("sort_order");
+  const members = await db.committeeMember.findMany({ orderBy: [{ group_key: "desc" }, { sort_order: "asc" }] });
   return (
     <>
       <PageHeader title={t.committee.title} intro={t.committee.intro} />
-      <CommitteeEditor locale={locale} members={(data ?? []) as CommitteeMember[]} t={t} />
+      <CommitteeEditor locale={locale} members={members as CommitteeMember[]} t={t} />
     </>
   );
 }

@@ -2,7 +2,7 @@
 
 Bilingual (English / العربية) conference website for **IUSF 2027**, 19–20 April 2027: the forum, its four conference themes, eight faculty pages with their proposed research themes, account-free abstract and project submission with online status tracking, and a role-based admin dashboard — styled after the Innovation University website (iu.edu.eg).
 
-**Stack:** Next.js 16 (App Router, TypeScript) · Tailwind CSS 4 · Supabase (PostgreSQL + Row Level Security, Auth, Storage) · Vercel.
+**Stack:** Next.js 16 (App Router, TypeScript) · Tailwind CSS 4 · Supabase (PostgreSQL + Row Level Security, Auth, Storage) · Prisma 7 (database access and seeding) · Vercel.
 
 ## What's inside
 
@@ -20,8 +20,9 @@ Bilingual (English / العربية) conference website for **IUSF 2027**, 19–
 
 ```bash
 npm ci
-cp .env.example .env.local        # fill in your Supabase URL and keys
-# apply supabase/migrations (see DEPLOYMENT_GUIDE.md §5), then:
+cp .env.example .env.local        # fill in your Supabase URL, keys and database connection strings
+npm run db:setup                   # tables, access rules and functions (DEPLOYMENT_GUIDE.md §5)
+npm run db:seed                    # initial settings, faculties, themes, committee and texts
 npm run admin:create -- --email you@example.com --password 'At-least-12-chars' --name "Your Name" --role super_admin
 #   (or set ADMIN_SETUP_TOKEN and open /en/admin/setup — DEPLOYMENT_GUIDE.md §6.5)
 npm run dev                        # http://localhost:3000
@@ -39,7 +40,7 @@ npm run dev                        # http://localhost:3000
 
 ## Scripts
 
-`dev` · `build` · `start` · `typecheck` · `lint` · `test` (unit) · `test:db` (PostgreSQL/RLS) · `test:e2e` (browser) · `test:a11y` · `admin:create` · `db:bundle`
+`dev` · `build` · `start` · `typecheck` · `lint` · `test` (unit) · `test:db` (PostgreSQL/RLS) · `test:e2e` (browser) · `test:a11y` · `admin:create` · `db:setup` · `db:seed` · `db:bundle`
 
 ## Content provenance
 

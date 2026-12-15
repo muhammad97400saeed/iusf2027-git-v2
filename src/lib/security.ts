@@ -1,7 +1,9 @@
 import "server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { headers } from "next/headers";
-import { createServiceClient } from "@/lib/supabase/admin";
+import { dbAsService } from "@/lib/db";
+import { dbError } from "@/lib/db/errors";
+import { callFunction } from "@/lib/db/functions";
 
 /** Best-effort client IP (Vercel sets x-forwarded-for / x-real-ip). */
 export async function clientIp(): Promise<string> {
@@ -24,16 +26,15 @@ export function secretsMatch(a: string, b: string): boolean {
  * or emails are stored. `failOpen` decides what happens if the check fails.
  */
 export async function overLimit(scope: string, parts: string[], max: number, windowSeconds: number, failOpen = true) {
-  const service = createServiceClient();
-  if (!service) return !failOpen;
-  const { data, error } = await service.rpc("check_rate_limit", {
-    p_key: `${scope}:${sha256(parts.join("|").toLowerCase()).slice(0, 40)}`,
-    p_max: max,
-    p_window_seconds: windowSeconds,
-  });
-  if (error) {
-    console.error(`[rate-limit:${scope}]`, error.message);
+  try {
+    const withinLimit = await callFunction(dbAsService(), "check_rate_limit", {
+      p_key: `${scope}:${sha256(parts.join("|").toLowerCase()).slice(0, 40)}`,
+      p_max: max,
+      p_window_seconds: windowSeconds,
+    });
+    return !withinLimit;
+  } catch (e) {
+    dbError(`rate-limit:${scope}`, e);
     return !failOpen;
   }
-  return data === false;
 }

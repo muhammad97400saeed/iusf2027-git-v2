@@ -1,6 +1,6 @@
 # IUSF 2027 — Testing Report
 
-**Date:** 13 December 2026 (access-control release) · **Build:** Next.js 16.5.1, React 19.3, Supabase JS 2.120, PostgreSQL 16 · **Result: all automated checks pass.**
+**Date:** 15 December 2026 (Prisma release) · **Build:** Next.js 16.5.1, React 19.3, Prisma 7.10, Supabase JS 2.120, PostgreSQL 17 · **Result: all automated checks pass.**
 
 | Check | Command | Result |
 |---|---|---|
@@ -8,7 +8,7 @@
 | ESLint (Next.js + React Compiler rules) | `npm run lint` | ✅ 0 problems |
 | Production build | `npm run build` | ✅ succeeds (also succeeds with **no** environment variables set) |
 | Unit tests | `npm test` | ✅ **58 / 58** |
-| Database & RLS tests | `npm run test:db` | ✅ **77 / 77** |
+| Database, RLS and Prisma tests | `npm run test:db` | ✅ **96 / 96** |
 | End-to-end browser tests | `npm run test:e2e` | ✅ **29 / 29** |
 | Accessibility scan (axe-core, WCAG 2.1 A/AA) | `npm run test:a11y` | ✅ **0 violations** on 18 pages (EN + AR, public, tracking, admin incl. roles, users, reports, audit, account) |
 | Dependency audit (`npm audit --omit=dev`) | — | ⚠️ 5 *moderate* advisories, see §6 |
@@ -18,13 +18,14 @@
 | Component | In these tests |
 |---|---|
 | Next.js application | **Real** production build (`next build` + `next start`) |
-| `@supabase/supabase-js` / `@supabase/ssr` | **Real** libraries, unchanged code paths |
-| PostgreSQL schema, constraints, triggers, functions, **Row Level Security**, grants | **Real** — PostgreSQL 16 with the six project migrations applied (also verified: upgrading a database that ran the first five, with existing *editor* admins → *conference_admin*) |
+| Prisma Client | **Real**, connected with a login that is not a superuser, like `postgres` on Supabase |
+| `@supabase/supabase-js` / `@supabase/ssr` (Auth and Storage) | **Real** libraries, unchanged code paths |
+| PostgreSQL schema, constraints, triggers, functions, **Row Level Security**, grants | **Real** — PostgreSQL 17 with the seven project migrations and the Prisma seeder applied (also verified in the previous release: upgrading a database that ran the first five, with existing *editor* admins → *conference_admin*) |
 | Supabase roles (`anon`, `authenticated`, `service_role`), `auth.uid()`, storage tables | Emulated in `tests/db/supabase-stub.sql` (same names and semantics as Supabase) |
-| Supabase HTTP APIs (PostgREST, GoTrue auth, Storage) | **Emulated** by `tests/e2e/supabase-shim.mjs`: each request runs in a transaction as the JWT's role with `request.jwt.claims` set — exactly how PostgREST applies RLS. Auth emulation includes server-side sessions (revoked by global sign-out), e-mail one-time codes (readable by the tests) and invitations |
+| Supabase HTTP APIs (PostgREST, GoTrue auth, Storage) | **Emulated** by `tests/e2e/supabase-shim.mjs`; the website uses it only for Auth and Storage. Each request runs in a transaction as the JWT's role with `request.jwt.claims` set — exactly how PostgREST applies RLS. Auth emulation includes server-side sessions (revoked by global sign-out), e-mail one-time codes (readable by the tests) and invitations |
 | Browser | Google Chrome (headless) via Playwright |
 
-The real Supabase CLI (Docker) and the PostgREST/GoTrue binaries could not be downloaded in the build environment, hence the HTTP emulation. Everything security-relevant (RLS, grants, SQL validation) ran on real PostgreSQL. **Not covered automatically:** real e-mail delivery (password reset, invitations, student codes), Supabase's own password policy settings, Vercel hosting, DNS/HTTPS. These are covered by the manual checklist in `DEPLOYMENT_GUIDE.md §15`, which should be run once on the production project.
+The real Supabase CLI (Docker) and the PostgREST/GoTrue binaries could not be downloaded in the build environment, hence the HTTP emulation. Everything security-relevant (RLS, grants, SQL validation) ran on real PostgreSQL. The way Prisma switches roles was also checked on a real Supabase project, with read-only queries through both poolers: 75 parallel queries each ran as the right person, and no role was left on a connection afterwards. `npm run db:setup` and `npm run db:seed` then set up that project: its tables, constraints, rules, rights, functions and content are identical to the tested ones, the public API key can read only the five content tables and change nothing, and a submission could be sent and tracked (in a transaction that was rolled back). **Not covered automatically:** real e-mail delivery (password reset, invitations, student codes), Supabase's own password policy settings, Vercel hosting, DNS/HTTPS. These are covered by the manual checklist in `DEPLOYMENT_GUIDE.md §15`, which should be run once on the production project.
 
 ## 2. Acceptance criteria (brief §12) → evidence
 
@@ -92,7 +93,7 @@ The real Supabase CLI (Docker) and the PostgREST/GoTrue binaries could not be do
 | No critical runtime errors | E2E run with no server errors; error boundaries for failures | ✅ |
 | No broken routes | link crawl + 404 test | ✅ |
 | No exposed secrets | service key only read in `src/lib/env.ts` (throws if called in a browser) and server modules marked `server-only`; `.env*` git-ignored; grep shows no key in client code | ✅ |
-| Supabase RLS policies verified | 57 database tests (§4) | ✅ |
+| Supabase RLS policies verified | 96 database tests (§4) | ✅ |
 | Vercel deployment configuration valid | standard Next.js project, no custom build settings, Node runtime, `serverExternalPackages` for ExcelJS; verified build without env vars | ✅ (live deploy is a manual step) |
 
 ## 3. Unit tests (58) — `tests/unit`
@@ -103,8 +104,11 @@ The real Supabase CLI (Docker) and the PostgREST/GoTrue binaries could not be do
 - **auth.test.ts** — password policy (length, character classes, repeated characters, e-mail name, mismatch, 72-char cap), session policy defaults/clamping and idle/expired verdicts, permission list identical to the one seeded by migration 600, reserved permissions, the four system roles.
 - **helpers.test.ts** — rich-text parsing, content tokens, date range/deadline formatting, days-left in Cairo time, deadline input round-trip incl. summer time, CSV BOM/escaping/formula-injection protection.
 
-## 4. Database & RLS tests (77) — `tests/db/database.test.ts`
+## 4. Database, RLS and Prisma tests (96) — `tests/db`
 
+### `database.test.ts` (79)
+
+- **Rights:** visitors can change no table, signed-in users only the eight that admins edit (and there the access rules decide); in the private schema only the five permission checks can be called.
 - **Public (anon):** reads published faculties (8) and themes (27); unpublished faculty hides itself and its themes; unpublished theme hidden; **cannot read** teams, team members, abstracts, projects, project faculties, history, assignments, reviews, audit log, admin users; cannot write content; cannot call `submit_*`, `track_submission`, admin functions or the rate limiter; cannot reach the private schema.
 - **submit_abstract:** valid submission (reference format, normalised phone, 2 members, 1 leader, history row); conference theme accepted; idempotent replay; content duplicate detected even with different spacing/case; 16 rejection cases; 250-word Arabic text accepted; deadline, closed switch, min/max team size from settings; SQL and JS word counters agree.
 - **submit_project:** multi-faculty save, GitHub URL normalisation, locale; 7 rejection cases; mandatory link settings.
@@ -115,6 +119,17 @@ The real Supabase CLI (Docker) and the PostgREST/GoTrue binaries could not be do
 - **Student accounts & sessions:** off by default; when required, anonymous submissions refused and linked ones accepted; `student_my_submissions` returns only the caller's rows without PII; only Super Admins can switch the mode; temporary password grants no rights until changed; sign-ins, password changes and settings changes audited.
 - **Masking helpers** for phone numbers and student IDs.
 - **Rate limiting:** allows up to the limit, then refuses.
+
+### `prisma.test.ts` (17)
+
+Runs the website's own database code (`src/lib/db`, `src/lib/data`) and the seeder on a separate new database, connected with a login that is not a superuser.
+
+- **Same structure:** every table and column in `prisma/schema.prisma`, with type and nullability, and every function in `src/lib/db/functions.ts`, with arguments and result, matches the database.
+- **Seeder:** fills a new database; a second run adds nothing and keeps edits made in the dashboard.
+- **Roles:** 75 parallel queries on a few shared connections never mix up people; visitors see published rows only, also through relations; submissions and admins stay out of reach; each admin role can change only what it may.
+- **SQL functions:** submit, list, change status, refuse without permission; functions without a result.
+- **Failures:** PostgreSQL code and message are passed on, also when a check fails only at COMMIT, and then nothing is saved.
+- **Connection:** encrypted outside this computer, certificate check, unusable connection strings refused without repeating the password. **Dates** keep the same day both ways, and **times** stay the same moment although this database runs in Cairo time instead of UTC.
 
 ## 5. End-to-end tests (29) — `tests/e2e/e2e.py`
 
@@ -162,6 +177,11 @@ Screenshots captured by this run are in `docs/screenshots/` (submissions in them
 | Admin forms lost everything the admin had typed when the server reported a validation error (React 19 resets forms after `action` submissions) | `ActionForm` now dispatches the server action from `onSubmit`; pending state passed by context |
 | After a forced password change the "Continue" button never appeared (the panel refreshes and opens the requested page directly) | Behaviour kept (fewer clicks); test updated |
 | Deferred integrity triggers and audit triggers ran as the signed-in user, who (by design) can no longer read submission tables | Trigger functions are `SECURITY DEFINER` with an empty `search_path` |
+| Student sign-in looked up admin addresses with `ILIKE`, where `_` stands for any character: `adm_n@…` was taken for the admin `admin@…` and never got a code | The address is escaped before the lookup |
+| On a new database, `prisma db push` creates the tables without Row Level Security, open to anyone with the public API key | `prisma.config.ts` contains no database address, so the command refuses to run; the structure comes from `supabase/migrations` only |
+| Signed-in users kept rights on the role tables that Supabase gives by default. The access rules and the API kept them from being used | Migration `…000700` removes them; a test lists every right that may exist |
+| Prisma's driver sends times without their time zone: in a database that is not set to UTC (Supabase's default), a deadline would have been stored two hours early | Every query and the seeder run in UTC; the tests use a database set to Cairo time |
+| An unencoded `#` in the database password silently turned part of it into the host name | Such connection strings are refused with a message that says what to do |
 | Remaining: 5 moderate `glob` advisories via ExcelJS → archiver/rimraf | Not exploitable here (no globbing of user-controlled paths; workbooks are only written, in memory, for signed-in admins). Re-check with `npm audit` when ExcelJS publishes an update. |
 
 ## 7. How to re-run

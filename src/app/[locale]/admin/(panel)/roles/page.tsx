@@ -4,25 +4,21 @@ import { isLocale, pick } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n";
 import { requireAdminPage } from "@/lib/auth/admin";
 import { Forbidden, PageHeader } from "@/components/admin/AdminShell";
-import { CreateRoleForm, RoleEditor, type PermissionRow } from "@/components/admin/AccessManagers";
-import type { AdminRoleRow } from "@/lib/data/types";
+import { CreateRoleForm, RoleEditor } from "@/components/admin/AccessManagers";
 
 export default async function RolesAdmin({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const t = getDictionary(locale).admin;
-  const { supabase, allowed } = await requireAdminPage(locale, "users.manage");
+  const { db, allowed } = await requireAdminPage(locale, "users.manage");
   if (!allowed) return <Forbidden message={t.errors.forbidden} />;
-  const [rolesRes, permsRes, grantsRes, usersRes] = await Promise.all([
-    supabase.from("admin_roles").select("*").order("sort_order").order("name_en"),
-    supabase.from("admin_permissions").select("*").order("sort_order"),
-    supabase.from("role_permissions").select("role_key, permission_key"),
-    supabase.from("admin_users").select("role"),
+  const [roles, permissions, grants, users] = await Promise.all([
+    db.adminRole.findMany({ orderBy: [{ sort_order: "asc" }, { name_en: "asc" }] }),
+    db.adminPermission.findMany({ orderBy: { sort_order: "asc" } }),
+    db.rolePermission.findMany(),
+    db.adminUser.findMany({ select: { role: true } }),
   ]);
-  const roles = (rolesRes.data ?? []) as AdminRoleRow[];
-  const permissions = (permsRes.data ?? []) as PermissionRow[];
-  const grants = (grantsRes.data ?? []) as { role_key: string; permission_key: string }[];
-  const people = (key: string) => (usersRes.data ?? []).filter((u) => u.role === key).length;
+  const people = (key: string) => users.filter((u) => u.role === key).length;
   const granted = (key: string) => grants.filter((g) => g.role_key === key).map((g) => g.permission_key);
   const has = (role: string, perm: string) => role === "super_admin" || grants.some((g) => g.role_key === role && g.permission_key === perm);
 

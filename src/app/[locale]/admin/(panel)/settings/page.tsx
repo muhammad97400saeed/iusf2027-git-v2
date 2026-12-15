@@ -4,17 +4,16 @@ import { getDictionary } from "@/lib/i18n";
 import { requireAdminPage } from "@/lib/auth/admin";
 import { Forbidden, PageHeader } from "@/components/admin/AdminShell";
 import { LogoField, SettingsForm } from "@/components/admin/Editors";
-import { FALLBACK_SETTINGS, type SiteSettings } from "@/lib/data/types";
+import { getSettings } from "@/lib/data/public";
 import { toCairoLocalInput } from "@/lib/format";
 
 export default async function SettingsAdmin({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const t = getDictionary(locale).admin;
-  const { supabase, allowed, has } = await requireAdminPage(locale, "settings.manage");
+  const { allowed, has } = await requireAdminPage(locale, "settings.manage");
   if (!allowed) return <Forbidden message={t.errors.forbidden} />;
-  const { data } = await supabase.from("site_settings").select("*").eq("id", 1).maybeSingle();
-  const settings = { ...FALLBACK_SETTINGS, ...(data ?? {}) } as SiteSettings;
+  const settings = await getSettings();
   return (
     <>
       <PageHeader title={t.settings.title} />

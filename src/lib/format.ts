@@ -75,6 +75,17 @@ export function isPast(deadline: string | null, now: Date = new Date()): boolean
   return Boolean(deadline && new Date(deadline).getTime() < now.getTime());
 }
 
+/** "2027-04-19" as the Date that Prisma stores in a date column, or null if there is no such day. */
+export function toDbDate(value: string): Date | null {
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && fromDbDate(date) === value ? date : null;
+}
+
+/** A date column read by Prisma (midnight UTC) as "2027-04-19". */
+export function fromDbDate(value: Date | null): string | null {
+  return value ? value.toISOString().slice(0, 10) : null;
+}
+
 /** Converts a timestamptz to the value of an <input type="datetime-local"> in Cairo time. */
 export function toCairoLocalInput(value: string | null): string {
   if (!value) return "";

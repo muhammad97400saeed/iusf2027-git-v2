@@ -1,13 +1,15 @@
 import "server-only";
 import { cache } from "react";
-import { createPublicClient } from "@/lib/supabase/public";
-import { isSupabaseConfigured } from "@/lib/env";
+import { dbAsAnon } from "@/lib/db";
+import { databaseUrl } from "@/lib/env";
+import { fromDbDate } from "@/lib/format";
 import {
   FALLBACK_SETTINGS,
   type CommitteeMember,
   type ContentBlock,
   type Faculty,
   type SiteSettings,
+  type SocialLink,
   type Theme,
 } from "./types";
 
@@ -17,49 +19,40 @@ import {
  */
 
 export const getSettings = cache(async (): Promise<SiteSettings> => {
-  if (!isSupabaseConfigured()) return FALLBACK_SETTINGS;
-  const { data, error } = await createPublicClient().from("site_settings").select("*").eq("id", 1).maybeSingle();
-  if (error) throw new Error(`Could not load settings: ${error.message}`);
-  if (!data) return FALLBACK_SETTINGS;
-  return { ...FALLBACK_SETTINGS, ...data, social_links: Array.isArray(data.social_links) ? data.social_links : [] };
+  if (!databaseUrl()) return FALLBACK_SETTINGS;
+  const row = await dbAsAnon().siteSettings.findUnique({ where: { id: 1 } });
+  if (!row) return FALLBACK_SETTINGS;
+  return {
+    ...row,
+    start_date: fromDbDate(row.start_date),
+    end_date: fromDbDate(row.end_date),
+    abstract_deadline: row.abstract_deadline?.toISOString() ?? null,
+    project_deadline: row.project_deadline?.toISOString() ?? null,
+    social_links: Array.isArray(row.social_links) ? (row.social_links as unknown as SocialLink[]) : [],
+  };
 });
 
 export const getFaculties = cache(async (): Promise<Faculty[]> => {
-  if (!isSupabaseConfigured()) return [];
-  const { data, error } = await createPublicClient()
-    .from("faculties")
-    .select("*")
-    .order("sort_order", { ascending: true })
-    .order("name_en", { ascending: true });
-  if (error) throw new Error(`Could not load faculties: ${error.message}`);
-  return (data ?? []) as Faculty[];
+  if (!databaseUrl()) return [];
+  const rows = await dbAsAnon().faculty.findMany({ orderBy: [{ sort_order: "asc" }, { name_en: "asc" }] });
+  return rows as Faculty[];
 });
 
 export const getThemes = cache(async (): Promise<Theme[]> => {
-  if (!isSupabaseConfigured()) return [];
-  const { data, error } = await createPublicClient()
-    .from("themes")
-    .select("id, faculty_id, title_en, title_ar, description_en, description_ar, areas_en, areas_ar, sort_order, is_published, needs_review, review_note, source_ref")
-    .order("sort_order", { ascending: true });
-  if (error) throw new Error(`Could not load themes: ${error.message}`);
-  return (data ?? []) as Theme[];
+  if (!databaseUrl()) return [];
+  return dbAsAnon().theme.findMany({ omit: { created_at: true, updated_at: true }, orderBy: { sort_order: "asc" } });
 });
 
 export const getContent = cache(async (): Promise<Record<string, ContentBlock>> => {
-  if (!isSupabaseConfigured()) return {};
-  const { data, error } = await createPublicClient().from("content_blocks").select("*");
-  if (error) throw new Error(`Could not load content: ${error.message}`);
-  return Object.fromEntries((data ?? []).map((b: ContentBlock) => [b.key, b]));
+  if (!databaseUrl()) return {};
+  const rows = await dbAsAnon().contentBlock.findMany();
+  return Object.fromEntries(rows.map((b) => [b.key, b]));
 });
 
 export const getCommittee = cache(async (): Promise<CommitteeMember[]> => {
-  if (!isSupabaseConfigured()) return [];
-  const { data, error } = await createPublicClient()
-    .from("committee_members")
-    .select("*")
-    .order("sort_order", { ascending: true });
-  if (error) throw new Error(`Could not load committee: ${error.message}`);
-  return (data ?? []) as CommitteeMember[];
+  if (!databaseUrl()) return [];
+  const rows = await dbAsAnon().committeeMember.findMany({ orderBy: { sort_order: "asc" } });
+  return rows as CommitteeMember[];
 });
 
 export async function getFacultyBySlug(slug: string): Promise<Faculty | null> {

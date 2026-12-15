@@ -1,5 +1,7 @@
 import "server-only";
-import { createServiceClient } from "@/lib/supabase/admin";
+import { dbAsService } from "@/lib/db";
+import { dbError } from "@/lib/db/errors";
+import { serviceRoleKey } from "@/lib/env";
 
 /**
  * The first-Super-Admin setup page is available only while
@@ -10,12 +12,11 @@ import { createServiceClient } from "@/lib/supabase/admin";
 export async function setupAvailable(): Promise<boolean> {
   const token = process.env.ADMIN_SETUP_TOKEN ?? "";
   if (token.length < 24) return false;
-  const service = createServiceClient();
-  if (!service) return false;
-  const { count, error } = await service
-    .from("admin_users")
-    .select("user_id", { count: "exact", head: true })
-    .eq("role", "super_admin")
-    .eq("is_active", true);
-  return !error && (count ?? 0) === 0;
+  if (!serviceRoleKey()) return false; // needed to create the account
+  try {
+    return (await dbAsService().adminUser.count({ where: { role: "super_admin", is_active: true } })) === 0;
+  } catch (e) {
+    dbError("setup", e);
+    return false;
+  }
 }

@@ -1,6 +1,9 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { dbAsUser, type Db } from "@/lib/db";
+import { dbError } from "@/lib/db/errors";
+import { callFunction } from "@/lib/db/functions";
 import { createSessionClient } from "@/lib/supabase/server";
 import { isPermission, type AdminRole, type Permission } from "@/lib/data/types";
 import type { Locale } from "@/lib/i18n/config";
@@ -20,18 +23,23 @@ export interface AdminUser {
 /**
  * Current Supabase user + their admin profile and effective permissions
  * (null if the account is not an active admin). Permissions come from the
- * database (admin_my_permissions), the same source RLS uses.
+ * database (admin_my_permissions), the same source RLS uses. `db` runs every
+ * query as this user; `supabase` is for their session and image uploads.
  */
 export const getAdminContext = cache(async () => {
   const supabase = await createSessionClient();
   const { data } = await supabase.auth.getUser();
   const user = data.user;
-  if (!user) return { supabase, user: null, admin: null as AdminUser | null };
-  const { data: me, error } = await supabase.rpc("admin_my_permissions");
-  if (error || !me) return { supabase, user, admin: null as AdminUser | null };
-  const admin = me as AdminUser;
-  admin.permissions = (admin.permissions ?? []).filter((p: string) => isPermission(p));
-  return { supabase, user, admin };
+  if (!user) return { supabase, db: null, user: null, admin: null };
+  const db = dbAsUser(user.id);
+  let admin: AdminUser | null = null;
+  try {
+    admin = (await callFunction(db, "admin_my_permissions")) as AdminUser | null;
+  } catch (e) {
+    dbError("admin-permissions", e);
+  }
+  if (admin) admin.permissions = (admin.permissions ?? []).filter((p: string) => isPermission(p));
+  return { supabase, db, user, admin };
 });
 
 export type Need = Permission | Permission[];
@@ -62,7 +70,7 @@ export async function requireAdminPage(locale: Locale, need?: Need) {
 }
 
 export type ActionGuard =
-  | { ok: true; supabase: Awaited<ReturnType<typeof createSessionClient>>; admin: AdminUser }
+  | { ok: true; supabase: Awaited<ReturnType<typeof createSessionClient>>; db: Db; admin: AdminUser }
   | { ok: false };
 
 /**
@@ -75,5 +83,5 @@ export async function guardAction(need?: Need): Promise<ActionGuard> {
   if (!ctx.user || !ctx.admin) return { ok: false };
   if (ctx.admin.must_change_password) return { ok: false };
   if (!can(ctx.admin, need)) return { ok: false };
-  return { ok: true, supabase: ctx.supabase, admin: ctx.admin };
+  return { ok: true, supabase: ctx.supabase, db: ctx.db, admin: ctx.admin };
 }

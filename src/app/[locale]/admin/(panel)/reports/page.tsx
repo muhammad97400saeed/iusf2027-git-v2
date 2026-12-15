@@ -61,9 +61,9 @@ export default async function ReportsPage({ params }: { params: Promise<{ locale
   if (!isLocale(locale)) notFound();
   const dict = getDictionary(locale);
   const t = dict.admin.reports;
-  const { supabase, allowed } = await requireAdminPage(locale, "reports.view");
+  const { db, allowed } = await requireAdminPage(locale, "reports.view");
   if (!allowed) return <Forbidden message={dict.admin.errors.forbidden} />;
-  const r = await getReports(supabase);
+  const r = await getReports(db);
   const L = locale as Locale;
   const statusCols = SUBMISSION_STATUSES as SubmissionStatus[];
   const themes = [...r.themes].sort((a, b) => b.abstracts + b.projects - (a.abstracts + a.projects));
