@@ -421,7 +421,7 @@ const en = {
     },
     forcePassword: {
       title: "Choose your own password",
-      text: "Your account was created with a temporary password. Set a new password to open the dashboard.",
+      text: "A Super Admin has asked you to choose a new password. Set it to open the dashboard.",
     },
     dashboard: {
       title: "Dashboard",
@@ -785,11 +785,11 @@ const en = {
       closeEdit: "Close",
       editTitle: "Edit {name}",
       save: "Save changes",
-      password: "Temporary password",
-      passwordHint: "At least 6 characters mixing letters, numbers and symbols. Share it privately: they must change it when they first sign in.",
+      password: "Password",
+      passwordHint: "At least 6 characters mixing letters, numbers and symbols. Share it privately: they can sign in with it right away and change it later under My account.",
       mode: "How will they set their password?",
       modeInvite: "Email them an invitation link",
-      modePassword: "I'll give them a temporary password",
+      modePassword: "I'll set a password for them",
       invited: "Invitation sent. The account is ready as soon as they choose a password.",
       inviteFailed: "The invitation could not be sent. Check the email address and the Supabase email settings.",
       lastSignIn: "Last sign-in",
@@ -811,7 +811,8 @@ const en = {
       you: "You",
       lastSuperAdmin: "At least one active super admin is required.",
       updated: "Admin updated.",
-      exists: "That email already had an account; it now has dashboard access.",
+      exists: "That email already had an account; it now has dashboard access. Its password has not changed.",
+      passwordNotSet: "The account has dashboard access, but the new password could not be saved: the old one still applies.",
       serviceKeyMissing: "Creating accounts needs SUPABASE_SERVICE_ROLE_KEY on the server.",
     },
     rolesPage: {

@@ -775,7 +775,7 @@ async def t_upload(ctx):
     await page.close()
 
 
-@test("Super admin creates a reviewer with a temporary password; first sign-in forces a new password")
+@test("Super admin creates a reviewer with a password that works right away; a new one is asked only on request")
 async def t_users(ctx):
     page = await ctx.new_page()
     await login(page, "super")
@@ -787,7 +787,7 @@ async def t_users(ctx):
     await form.locator("select[name=assigned_faculty]").select_option(label="Faculty of Nursing")
     await form.get_by_label("Faculty of Pharmacy", exact=True).check()
     await form.get_by_label("Faculty of Dentistry", exact=True).check()
-    await form.get_by_label("I'll give them a temporary password").check()
+    await form.get_by_label("I'll set a password for them").check()
     await form.locator("input[name=password]").fill("alllowercaseletters")  # long enough, too simple
     await form.locator("button:has-text('Create admin account')").click()
     await expect(form.locator("[role=status]")).to_contain_text("Check the highlighted fields")
@@ -798,7 +798,7 @@ async def t_users(ctx):
     assert await form.locator("input[name=mode][value=invite]").is_checked()
     await expect(form.locator("input[name=password]")).to_have_count(0)
     await shot(page, "26-admin-users-en")
-    assert sql("select role || ':' || must_change_password from admin_users where email = 'new.reviewer@iusf.test'") == "reviewer:true"
+    assert sql("select role || ':' || must_change_password from admin_users where email = 'new.reviewer@iusf.test'") == "reviewer:false"
     access = """select f.slug || ':' || (select string_agg(x.slug, ',' order by x.slug) from admin_user_faculties uf
                 join faculties x on x.id = uf.faculty_id where uf.user_id = a.user_id)
                 from admin_users a join faculties f on f.id = a.assigned_faculty_id where a.email = 'new.reviewer@iusf.test'"""
@@ -809,7 +809,11 @@ async def t_users(ctx):
     await p2.fill("input[name=email]", "new.reviewer@iusf.test")
     await p2.fill("input[name=password]", "TempPassword#123")
     await p2.click("button[type=submit]")
-    await expect(p2.locator("h1")).to_contain_text("Choose your own password")
+    await expect(p2.locator("h1")).to_contain_text("Dashboard")
+    # only when the Super Admin asks for it, a new password is needed before anything else
+    await page.locator("tbody tr", has_text="new.reviewer@iusf.test").get_by_role("button", name="Require a new password").click()
+    asked = "select must_change_password from admin_users where email = 'new.reviewer@iusf.test'"
+    assert wait_sql(asked, "t") == "t"
     await p2.goto(f"{BASE}/en/admin/abstracts")
     await expect(p2.locator("h1")).to_contain_text("Choose your own password")
     await p2.fill("input[name=password]", "MyOwnReview#2027")
@@ -829,6 +833,34 @@ async def t_users(ctx):
     await expect(p2.locator("main")).to_contain_text("current password is not correct")
     await shot(p2, "35-admin-account-en")
     await other.close()
+
+    # removed and added again: the password given now replaces the old one; a current admin keeps theirs
+    page.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
+    await page.goto(f"{BASE}/en/admin/users")
+    await page.locator("tbody tr", has_text="new.reviewer@iusf.test").get_by_role("button", name="Remove access").click()
+    assert wait_sql("select count(*) from admin_users where email = 'new.reviewer@iusf.test'", "0") == "0"
+    for password, message in (("AddedAgain#2027", "Admin account ready"), ("Takeover#2027", "Its password has not changed")):
+        await form.locator("input[name=full_name]").fill("New Reviewer")
+        await form.locator("input[name=email]").fill("new.reviewer@iusf.test")
+        await form.locator("select[name=role]").select_option("reviewer")
+        await form.get_by_label("Faculty of Pharmacy", exact=True).check()
+        await form.get_by_label("I'll set a password for them").check()
+        await form.locator("input[name=password]").fill(password)
+        await form.locator("button:has-text('Create admin account')").click()
+        await expect(page.locator("main")).to_contain_text(message)
+    again = await ctx.browser.new_context()
+    p3 = await again.new_page()
+    for password, heading in (("MyOwnReview#2027", None), ("Takeover#2027", None), ("AddedAgain#2027", "Dashboard")):
+        await p3.goto(f"{BASE}/en/admin/login")
+        await p3.fill("input[name=email]", "new.reviewer@iusf.test")
+        await p3.fill("input[name=password]", password)
+        await p3.click("button[type=submit]")
+        if heading:
+            await expect(p3.locator("h1")).to_contain_text(heading)
+        else:
+            await expect(p3.locator("main")).to_contain_text("incorrect")
+            assert "/admin/login" in p3.url
+    await again.close()
     await page.close()
 
 

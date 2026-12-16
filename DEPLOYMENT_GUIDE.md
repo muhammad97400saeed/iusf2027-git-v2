@@ -285,7 +285,8 @@ Session features built into the app:
 - **Idle timeout and maximum session length** (above) — enforced on every admin request; the sign-in page says why the person was signed out.
 - **Sign out on all devices**: *My account → Sign out on all devices* revokes every session of that account.
 - **Changing a password** signs the person out on their other devices.
-- **Temporary passwords**: accounts created with a temporary password must choose a new one before anything else is available — the database itself grants no permissions until they do.
+- **Passwords set by a Super Admin** work right away and stay valid; the person can change theirs under *My account*. With **Admin users → Require a new password** the person must choose a new one before anything else is available — the database itself grants no permissions until they do.
+- **Adding a removed person again** with *I'll set a password for them* replaces their old password. For somebody who is still in the list, the password does not change.
 - Deactivated or removed admins lose access on their very next request (every page, action and database function re-checks).
 
 ### 6.5 Create the first Super Admin
@@ -312,7 +313,7 @@ Expected output: `✔ chair@… is now super_admin.`
    on conflict (user_id) do update set role = 'super_admin', is_active = true;
    ```
 
-Then sign in at `/en/admin/login` and add the rest of the team under **Admin users** — either *Email them an invitation link* (they choose their own password) or *I'll give them a temporary password* (they must change it at first sign-in). Keep **at least two** active Super Admins; the database refuses to remove or demote the last one.
+Then sign in at `/en/admin/login` and add the rest of the team under **Admin users** — either *Email them an invitation link* (they choose their own password) or *I'll set a password for them* (it works right away and stays valid). Keep **at least two** active Super Admins; the database refuses to remove or demote the last one.
 
 For each person, choose:
 
@@ -566,7 +567,7 @@ curl "https://YOUR-REF.supabase.co/rest/v1/abstract_submissions?select=*" \
 | `/en/admin/setup` shows 404 | `ADMIN_SETUP_TOKEN` not set / shorter than 24 characters / not redeployed — or a Super Admin already exists | Set the token and redeploy, or sign in with the existing Super Admin. |
 | Admins are signed out too often | Idle timeout | Raise `ADMIN_IDLE_TIMEOUT_MINUTES`, redeploy. |
 | Password change says Supabase asks you to sign in again | *Secure password change* needs a recent sign-in | Sign out, sign in, change the password. |
-| Invitation e-mail never arrives / "invitation could not be sent" | Built-in mailer limit or SMTP not set | §6.3; or create the account with a temporary password. |
+| Invitation e-mail never arrives / "invitation could not be sent" | Built-in mailer limit or SMTP not set | §6.3; or create the account with a password you set. |
 | Password-reset or invitation link says the link expired | Link opened in another browser with the default template, or redirect URL not allowed | Use the templates in §6.2 and add the URLs in §14. |
 | Students: "If … can be used, a code is on its way" but nothing arrives | Sign-ups disabled while student accounts are on, SMTP limits, or the address belongs to an admin | §6.1, §6.3; admins cannot use student sign-in. |
 | Tracking: "Too many unsuccessful attempts" | 8 wrong attempts on that reference within an hour | Wait an hour; check the key on the receipt. |

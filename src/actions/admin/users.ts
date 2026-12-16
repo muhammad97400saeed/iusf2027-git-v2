@@ -92,19 +92,28 @@ export async function createAdmin(_prev: ActionState, form: FormData): Promise<A
   }
 
   // Runs as the signed-in super admin: the database checks the right again.
+  let setPassword = false;
   try {
+    // Somebody whose access was removed earlier still has an account: the password given now
+    // replaces the old one. A current admin keeps theirs.
+    setPassword = mode === "password" && !isNew && (await guard.db.adminUser.count({ where: { user_id: userId } })) === 0;
     await callFunction(guard.db, "admin_save_user", {
       p_user: userId,
       p_email: email,
       p_full_name: fullName || null,
       p_is_active: true,
-      p_must_change_password: mode === "password" && isNew,
+      // The password given here stays valid; "Require a new password" asks for a change.
+      p_must_change_password: false,
       ...access,
     });
   } catch (e) {
     return failed(problem(t, e));
   }
   revalidatePath(`/${locale}/admin/users`);
+  if (setPassword) {
+    const { error } = await service.auth.admin.updateUserById(userId, { password, email_confirm: true });
+    return error ? failed(t.users.passwordNotSet) : done(t.users.created, { created: true });
+  }
   return done(!isNew ? t.users.exists : mode === "invite" ? t.users.invited : t.users.created, { created: true });
 }
 

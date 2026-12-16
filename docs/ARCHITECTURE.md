@@ -176,7 +176,7 @@ Status enum: `submitted`, `under_review`, `accepted`, `rejected`, `needs_revisio
 | `admin_delete_submission` | `delete` | removes spam/test submissions with assignments and reviews |
 | `admin_record_sign_in`, `admin_password_changed`, `admin_log_event` | admins | session bookkeeping + audit |
 | `private.allowed_faculties()`, `submission_in_scope(…)`, `require_scope(…)` | the `admin_*` functions | the faculties of the caller (a super admin: all); refuse a submission outside them with `42501` |
-| `private.has_permission(…)`, `has_any_permission(…)`, `can_view_submission(…)` | RLS policies and functions | active admin, no pending temporary password, role holds the permission (`SECURITY DEFINER`, fixed `search_path`) |
+| `private.has_permission(…)`, `has_any_permission(…)`, `can_view_submission(…)` | RLS policies and functions | active admin, no pending password change, role holds the permission (`SECURITY DEFINER`, fixed `search_path`) |
 
 ### Row Level Security and permission summary
 
@@ -259,7 +259,7 @@ Input preservation: the form saves a draft to `sessionStorage` on every change; 
 - **Admins**: Supabase Auth e-mail + password. Sessions live in HTTP-only cookies (`@supabase/ssr`). Sign-in is rate limited (10 / 15 min per network + e-mail, 50 per network) and recorded in the audit log.
 - `proxy.ts` refreshes the session on `/[locale]/admin/*`, redirects anonymous visitors to sign-in, and ends sessions after `ADMIN_IDLE_TIMEOUT_MINUTES` without requests or `ADMIN_MAX_SESSION_HOURS` after sign-in (HTTP-only `iusf_admin_seen` / `iusf_admin_since` cookies).
 - Every admin page calls `requireAdminPage(locale, permission)`; every admin Server Action calls `guardAction(permission)`; navigation hides what the role cannot open; the database checks the same permission again (RLS + checks inside every `admin_*` function). Permissions are read from the database, so matrix changes apply on the next request.
-- **Temporary passwords** set `must_change_password`: the panel shows only the "choose your own password" form and `private.has_permission()` returns false until it is changed.
+- **Require a new password** (Admin users) sets `must_change_password`; creating an account does not. The panel then shows only the "choose your own password" form and `private.has_permission()` returns false until it is changed.
 - **First Super Admin**: `/[locale]/admin/setup` works only with `ADMIN_SETUP_TOKEN` (24+ chars, constant-time comparison, 5 tries/hour, fail-closed limiter) and while no active Super Admin exists; alternatively `npm run admin:create` or SQL. No credentials exist in the code.
 - **Password reset / invitations**: `/[locale]/admin/forgot-password` → Supabase e-mail → `/auth/confirm` (token hash) or `/auth/callback` (PKCE) → `/[locale]/admin/reset-password`. Changing a password on *My account* needs the current password and signs out other devices; *Sign out on all devices* revokes every session.
 - **Optional student accounts** (`site_settings.require_student_accounts`, Super Admin only): e-mail one-time code; submissions carry `submitted_by`; `/account` lists the student's own submissions; admin addresses are refused so the dashboard always requires a password.

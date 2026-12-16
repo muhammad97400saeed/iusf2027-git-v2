@@ -413,6 +413,11 @@ async function handleAuth(req, res, url, claims) {
       return send(res, 200, { users: rows.map(userJson), aud: "authenticated" });
     }
     const id = route.split("/")[3];
+    if (req.method === "PUT" && id) {
+      if (body.password) await q("update auth.users set encrypted_password = $2, updated_at = now() where id = $1", [id, hashPassword(body.password)]);
+      const { rows } = await q("select * from auth.users where id = $1", [id]);
+      return rows[0] ? send(res, 200, userJson(rows[0])) : send(res, 404, { code: "user_not_found", error_code: "user_not_found", msg: "User not found" });
+    }
     if (req.method === "DELETE" && id) {
       await q("delete from auth.users where id = $1", [id]);
       return send(res, 200, {});

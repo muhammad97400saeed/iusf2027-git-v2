@@ -83,7 +83,7 @@ The real Supabase CLI (Docker) and the PostgREST/GoTrue binaries could not be do
 | Configurable roles | E2E creates a custom role copying Read-Only, adds a permission, deletes it; DB: reserved permissions (`users.manage`, `audit.view`) cannot be granted, system roles cannot be deleted, custom roles cannot pose as system roles | ✅ |
 | Server + RLS enforcement; no submission data to unauthorised users | DB: no signed-in user can `SELECT` submission tables; all access through permission-checked definer functions; ID/phone search disabled without the contact permission | ✅ |
 | No public/hardcoded credentials; secure first Super Admin | Code contains no credentials; setup page 404 while a Super Admin exists (E2E), token-gated, constant-time, fail-closed rate limit; CLI and SQL alternatives documented | ✅ |
-| Password reset and session management | Reset flow (from the first release); E2E: temporary password forces a change before any access (DB: no permissions until changed), current password required on *My account*, idle timeout signs out with a reason, *Sign out on all devices* ends the other browser's session | ✅ |
+| Password reset and session management | Reset flow (from the first release); E2E: a password set by a Super Admin works right away; *Require a new password* forces a change before any access (DB: no permissions until changed), current password required on *My account*, idle timeout signs out with a reason, *Sign out on all devices* ends the other browser's session | ✅ |
 | Protect sensitive student information | Masking for roles without `view_contact` (DB + E2E), tracking page shows no PII, exports audited, audit log for sign-ins/exports/status/assignments/settings/roles | ✅ |
 | Student accounts only if enabled by the Super Admin | E2E: `/en/account` 404 by default; Super Admin enables → forms require sign-in → e-mail code → submission linked → *My submissions* lists it; admin e-mail refused; DB: only `users.manage` can flip the switch | ✅ |
 | Same application and design system | Public site and dashboard share components and tokens; re-skinned to the iu.edu.eg identity (screenshots 00, 09, 30–38) | ✅ |
@@ -163,7 +163,7 @@ Runs the website's own database code (`src/lib/db`, `src/lib/data`) and the seed
 24. Submission detail (team, leader, WhatsApp link, GitHub link)
 25. Settings: word limit and open/closed apply immediately; deadline stored as 23:59 Cairo time
 26. Banner upload to storage, shown on the faculty page
-27. New reviewer with role, assigned and allowed faculties and a temporary password: field error keeps the typed values, forced password change before any page, current password required on *My account*
+27. New reviewer with role, assigned and allowed faculties and a password set by the Super Admin: field error keeps the typed values, sign-in opens the dashboard directly, a change is forced only on request, current password required on *My account*; removed and added again, the new password replaces the old one, while a current admin keeps theirs
 28. Access by faculty: edited by the Super Admin, applies from the next click to lists, details, addresses, parameters and exports
 29. Roles & permissions matrix, custom role create/edit/delete, audit log entries
 30. Sessions: setup page 404, idle timeout with reason, sign out on all devices ends the other browser
