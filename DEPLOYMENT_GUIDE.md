@@ -141,10 +141,21 @@ The migration files are applied in file-name order:
 | `20261212000500_initial_content.sql` | empty: the initial content moved to the seeder. The file stays because existing databases have it in their migration history |
 | `20261213000600_access_control.sql` | roles & permission matrix (Super Admin, Conference Admin, Reviewer, Read-Only Admin + custom roles), reviewer assignments and evaluations, contact-data masking, secure status tracking, audit log, forced password change, optional student accounts; rewrites every policy and admin function to check permissions |
 | `20261215000700_tighten_rights.sql` | removes default rights on the role tables that nobody needs |
+| `20261216000800_themes_and_faculty_access.sql` | several themes per submission (`abstract_themes`, `project_themes`), themes only from the chosen faculties, assigned and allowed faculties of admins (`admin_user_faculties`), and their limits in every admin function |
+| `20261216000900_final_content.sql` | existing databases only: final faculty themes, conference date 20 April 2027, deadline 20 March 2027, new texts. Content edited in the dashboard stays as it is |
 
 Every file is **idempotent** (safe to run twice).
 
-> **Upgrading a site that already has its content?** Add `DATABASE_URL` on Vercel (§11) **before** deploying this version, otherwise the site shows *This site needs to be configured*. Then apply `20261215000700_tighten_rights.sql` (below, *a single file*); it only removes rights that the website does not use. No seeding is needed.
+> **Upgrading a site from before December 2026 (one theme per submission)?**
+>
+> 1. Make a database dump (§16).
+> 2. Apply `20261216000800_themes_and_faculty_access.sql`, then `20261216000900_final_content.sql` (below, *a single file*). The old website keeps working in the meantime, except that the conference themes can no longer be chosen in the forms.
+> 3. Deploy this version.
+> 4. 🌐 **Admin users**: choose the allowed faculties of every Conference Admin, Reviewer and Read-Only Admin. Until then they see no submissions.
+>
+> Submissions keep their theme, also a conference theme. Faculty themes that are not in the final list are hidden, not deleted.
+>
+> **Upgrading from a version without Prisma?** Add `DATABASE_URL` on Vercel (§11) **before** deploying this version, otherwise the site shows *This site needs to be configured*. Then apply `20261215000700_tighten_rights.sql` (below, *a single file*); it only removes rights that the website does not use. No seeding is needed.
 >
 > **Upgrading from the version without roles and permissions?** Also apply `20261213000600_access_control.sql` (🗄️ SQL Editor, or `npx supabase db push`). Existing *editor* accounts become *Conference Admins*; submissions made before the upgrade have no tracking key, so those teams check their status with the leader's student ID + WhatsApp number.
 
@@ -200,11 +211,11 @@ Without `login` and `link`, the connection string of `DIRECT_URL` (§3) works to
 npm run db:seed
 ```
 
-This loads the 8 faculties, the 27 themes extracted from `proj.docx`, the settings, the homepage texts and the committee from `prisma/seed-data.ts`. On a new database it prints:
+This loads the 8 faculties, their 40 final themes and the 4 conference themes, the settings, the homepage texts and the committee from `prisma/seed-data.ts`. On a new database it prints:
 
 ```
 Seeding YOUR-POOLER-HOST.pooler.supabase.com:6543/postgres
-Added: settings 1, faculties 8, themes 27, committee members 6, texts 10.
+Added: settings 1, faculties 8, themes 44, committee members 6, texts 9.
 Rows that already existed were left unchanged.
 ```
 
@@ -215,9 +226,9 @@ The first line names the database that is being filled: check that it is the one
 🗄️ SQL Editor:
 
 ```sql
--- 8 faculties with their theme counts: 6, 5, 0, 0, 4, 0, 8, 0
+-- 8 faculties with their published themes: 6, 5, 5, 5, 4, 4, 5, 6
 select f.slug, count(t.id) as themes
-from public.faculties f left join public.themes t on t.faculty_id = f.id
+from public.faculties f left join public.themes t on t.faculty_id = f.id and t.is_published
 group by f.slug, f.sort_order order by f.sort_order;
 
 -- every table must show rowsecurity = true
@@ -303,12 +314,20 @@ Expected output: `✔ chair@… is now super_admin.`
 
 Then sign in at `/en/admin/login` and add the rest of the team under **Admin users** — either *Email them an invitation link* (they choose their own password) or *I'll give them a temporary password* (they must change it at first sign-in). Keep **at least two** active Super Admins; the database refuses to remove or demote the last one.
 
+For each person, choose:
+
+- **Role**: what they can do (§6.6).
+- **Assigned faculty** (optional): where they belong. It gives no access.
+- **Allowed faculties to view submissions**: the submissions they can see, review, change and export. With none selected, they see no submissions. A Super Admin always sees all.
+
+A joint project is visible to everyone who may see at least one of its faculties. A Super Admin can change all of this at any time with **Edit**; it applies from the person's next click. Nobody can change their own role, status or faculties, so a second Super Admin is needed for that.
+
 ### 6.6 Roles and permissions
 Defaults (🌐 dashboard → **Roles & permissions** to change them; Super Admins can also add custom roles such as *Faculty coordinator*):
 
 | Permission | Super Admin | Conference Admin | Reviewer | Read-Only Admin |
 |---|:-:|:-:|:-:|:-:|
-| View all submissions | ✔ | ✔ | assigned only | ✔ |
+| View all submissions (of the allowed faculties) | ✔ every faculty | ✔ | assigned only | ✔ |
 | See student IDs and WhatsApp numbers | ✔ | ✔ | masked | masked |
 | Evaluate assigned submissions | ✔ | ✔ | ✔ | — |
 | Assign submissions to reviewers | ✔ | ✔ | — | — |
@@ -323,7 +342,7 @@ Defaults (🌐 dashboard → **Roles & permissions** to change them; Super Admin
 | Admin users & roles | ✔ only | — | — | — |
 | Audit log | ✔ only | — | — | — |
 
-Every rule is enforced three times: the page/navigation, the server action, and the database (RLS policies and permission checks inside every `admin_*` function). Submission tables cannot be read directly by any signed-in user — only through those functions, which also mask contact data for roles without *See student IDs and WhatsApp numbers*.
+Every rule is enforced three times: the page/navigation, the server action, and the database (RLS policies and permission checks inside every `admin_*` function). Submission tables cannot be read directly by any signed-in user — only through those functions, which return only the allowed faculties and mask contact data for roles without *See student IDs and WhatsApp numbers*.
 
 ### 6.7 Audit log
 Super Admins see **Audit log** in the dashboard: sign-ins and sign-outs, password changes, exports, status changes, reviewer assignments, deletions, settings changes, and every change to admins, roles and permissions. Entries cannot be edited or deleted from the dashboard.
@@ -479,19 +498,20 @@ Work through this list on the production URL (desktop **and** phone):
 
 **Public site**
 - [ ] `/` redirects to `/en` or `/ar`; the language switch keeps you on the same page; Arabic is right-to-left.
-- [ ] Each of the 8 faculty tabs opens its page; CS&IT shows 6 themes, Engineering 5, Pharmacy 4, Business 8; the other four show the "themes will be published here" message.
-- [ ] Footer links work; dates show 19–20 April 2027 and the deadline 1 February 2027.
+- [ ] Each of the 8 faculty tabs opens its page; themes: CS&IT 6, Engineering 5, Physical Therapy 5, Dentistry 5, Pharmacy 4, Nursing 4, Business 5, Arts 6.
+- [ ] Footer links work; the date is 20 April 2027 and the deadline 20 March 2027. **Sign in** is at the top of every page.
 
 **Submissions**
-- [ ] Abstract form: submit empty → error list; pick a faculty → only its themes + the 4 conference themes appear; >250 words is refused; duplicate student IDs are refused; exactly one leader.
+- [ ] Abstract form: submit empty → error list; pick a faculty → only its themes appear, as checkboxes; pick another → the choice is cleared; >250 words is refused; duplicate student IDs are refused; exactly one leader.
 - [ ] Submit a test abstract → a reference `IUSF27-A-XXXXXX` and a tracking key appear; *Download receipt* saves a text file.
 - [ ] `/en/track` → reference + tracking key shows *Submitted*; a wrong key is refused; the page never shows IDs or phone numbers.
-- [ ] Project form: several faculties; invalid GitHub link refused; submit → `IUSF27-P-XXXXXX`.
+- [ ] Joint Collaborative Project: select two faculties → the themes of both appear; deselect one → its themes go, the others stay selected; invalid GitHub link refused; submit → `IUSF27-P-XXXXXX`.
 
 **Admin** (`/en/admin`)
 - [ ] Sign in with the Super Admin; the test submissions appear on the dashboard and lists.
-- [ ] Create a Reviewer (invitation) and a Read-Only Admin; sign in as each in a private window: the reviewer sees nothing until you assign a submission, and sees student IDs masked; the read-only admin cannot change anything or export.
+- [ ] Create a Reviewer (invitation) and a Read-Only Admin; allow both the faculty of the test abstract, and sign in as each in a private window: the reviewer sees nothing until you assign a submission, and sees student IDs masked; the read-only admin cannot change anything or export.
 - [ ] Assign the test abstract to the reviewer → evaluate it as the reviewer → set a status and a team message as Super Admin → the tracking page shows both.
+- [ ] Take that faculty away from the read-only admin (**Admin users → Edit**) → the abstract is gone from their list, and its address opens *not found*.
 - [ ] Export CSV and Excel open correctly (Arabic text intact); the export appears in the **Audit log**.
 - [ ] *My account → Sign out on all devices* ends the session in the other window too.
 - [ ] `/en/admin/setup` answers 404, and `ADMIN_SETUP_TOKEN` is deleted from Vercel.
@@ -512,7 +532,7 @@ curl "https://YOUR-REF.supabase.co/rest/v1/abstract_submissions?select=*" \
 ## 16. Backup and maintenance recommendations
 
 - **Plan.** For the live event use a paid Supabase plan: it includes daily backups, and free-tier projects can be **paused after a period of inactivity** (check Supabase's current plan terms). Upgrade at least for the submission period (now → April 2027).
-- **Exports.** Before and after the 1 February 2027 deadline, export abstracts and projects (CSV + Excel) from the dashboard and store them in the university's document system.
+- **Exports.** Before and after the 20 March 2027 deadline, export abstracts and projects (CSV + Excel) from the dashboard and store them in the university's document system.
 - **Database dump** (💻 Terminal, any time; asks for the DB password):
   ```bash
   npx supabase db dump --linked -f backups/schema-$(date +%F).sql
@@ -554,7 +574,7 @@ curl "https://YOUR-REF.supabase.co/rest/v1/abstract_submissions?select=*" \
 | Logo/banner upload: "The image could not be uploaded" | Bucket missing, file >5 MB, or not PNG/JPEG/WebP | Re-run `20261212000400_storage.sql`; use a smaller PNG/JPEG/WebP. |
 | `npm run db:setup` stops with `P1000` or `P1013` | The password in `DIRECT_URL` is wrong, or has special characters that are not percent-encoded | Correct it (§3) and run the command again; nothing was created. |
 | `supabase link` fails with password error | Wrong database password | Reset it in Supabase → Project Settings → Database. |
-| `supabase db push`: "Remote migration versions not found in local migrations directory" | The tables were created with Option A or B (§5), which keep no migration history | Keep using Option A or B, or run `npx supabase migration repair --status applied 20261212000100 20261212000200 20261212000300 20261212000400 20261212000500 20261213000600 20261215000700`. |
+| `supabase db push`: "Remote migration versions not found in local migrations directory" | The tables were created with Option A or B (§5), which keep no migration history | Keep using Option A or B, or run `npx supabase migration repair --status applied 20261212000100 20261212000200 20261212000300 20261212000400 20261212000500 20261213000600 20261215000700 20261216000800 20261216000900`. |
 | Vercel build: `Node.js version … is not supported` | Old Node selected | Settings → General → Node.js 20.x or 22.x. |
 | Domain stuck on *Invalid Configuration* | DNS record missing / not propagated | Check the CNAME/A record (§13); wait up to 24 h for DNS. |
 | Students see "Too many submissions from this network" | Rate limit (8 submissions / 10 min per network) hit, e.g. a whole computer lab behind one IP | Wait 10 minutes, or raise `RATE_LIMIT.max` in `src/actions/submit.ts` and redeploy. |

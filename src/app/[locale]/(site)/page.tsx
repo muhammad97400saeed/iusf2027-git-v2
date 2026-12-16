@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Check } from "lucide-react";
+import { Check, FileText, Users } from "lucide-react";
 import { FacultyConstellation } from "@/components/site/FacultyConstellation";
 import { FacultyIcon } from "@/components/ui/FacultyIcon";
 import { RichText } from "@/components/ui/RichText";
@@ -52,12 +52,26 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
               {pick(settings, "tagline", locale)}
             </p>
             <p className="mt-6 max-w-[56ch] text-md text-muted">{text("home.hero_intro")}</p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link href={`${home}/submit/abstract`} className="btn btn-accent">
-                {t.home.ctaAbstract}
+            <div className="mt-8 grid max-w-2xl gap-4 sm:grid-cols-2">
+              <Link
+                href={`${home}/submit/abstract`}
+                className="group flex gap-4 rounded-lg bg-accent-600 p-5 text-white transition-colors hover:bg-accent-700"
+              >
+                <FileText className="mt-0.5 size-6 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>
+                  <span className="block text-lg font-semibold leading-snug underline-offset-4 group-hover:underline">{t.home.ctaAbstract}</span>
+                  <span className="mt-1 block text-sm">{t.home.ctaAbstractNote}</span>
+                </span>
               </Link>
-              <Link href={`${home}/submit/project`} className="btn btn-secondary">
-                {t.home.ctaProject}
+              <Link
+                href={`${home}/submit/project`}
+                className="group flex gap-4 rounded-lg bg-brand-900 p-5 text-white ring-2 ring-accent-500 ring-offset-2 transition-colors hover:bg-brand-800"
+              >
+                <Users className="mt-0.5 size-6 shrink-0 text-accent-300" strokeWidth={1.75} aria-hidden="true" />
+                <span>
+                  <span className="block text-lg font-semibold leading-snug underline-offset-4 group-hover:underline">{t.home.ctaProject}</span>
+                  <span className="mt-1 block text-sm text-brand-100">{t.home.ctaProjectNote}</span>
+                </span>
               </Link>
             </div>
           </div>
@@ -177,9 +191,11 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
                   </span>
                   <h3 className="mt-5 text-md font-semibold leading-snug text-brand-900">{pick(f, "name", locale)}</h3>
                   <p className="mt-2 line-clamp-4 text-sm text-muted">{pick(f, "intro", locale)}</p>
-                  <p className={`mt-4 text-sm font-medium ${count ? "text-verdigris-700" : "text-accent-700"}`}>
-                    {count === 0 ? t.home.themesComingSoon : count === 1 ? t.home.themeCountOne : format(t.home.themeCount, { n: count })}
-                  </p>
+                  {count > 0 && (
+                    <p className="mt-4 text-sm font-medium text-verdigris-700">
+                      {count === 1 ? t.home.themeCountOne : format(t.home.themeCount, { n: count })}
+                    </p>
+                  )}
                   <Link
                     href={`${home}/faculties/${f.slug}`}
                     className="mt-auto pt-5 text-sm font-medium text-brand-700 underline-offset-4 after:absolute after:inset-0 group-hover:underline"
@@ -213,21 +229,29 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
           <div className="mt-12 grid gap-5 md:grid-cols-2">
             {(
               [
-                { track: t.home.abstractTrack, href: `${home}/submit/abstract`, primary: true },
-                { track: t.home.projectTrack, href: `${home}/submit/project`, primary: false },
+                { track: t.home.abstractTrack, href: `${home}/submit/abstract`, Icon: FileText, joint: false },
+                { track: t.home.projectTrack, href: `${home}/submit/project`, Icon: Users, joint: true },
               ] as const
-            ).map(({ track, href, primary }) => (
-              <div key={href} className="card flex flex-col p-7 md:p-8">
-                <h3 className="text-xl font-semibold text-brand-900">{track.title}</h3>
-                <ul className="mt-5 space-y-3">
+            ).map(({ track, href, Icon, joint }) => (
+              <div
+                key={href}
+                className={`flex flex-col rounded-md p-7 md:p-8 ${joint ? "bg-brand-900 text-white ring-2 ring-accent-500 ring-offset-2 ring-offset-brand-50" : "card"}`}
+              >
+                <p className={`flex items-center gap-2 text-sm font-medium ${joint ? "text-accent-300" : "text-accent-700"}`}>
+                  <Icon className="size-5" strokeWidth={1.75} aria-hidden="true" />
+                  {track.tag}
+                </p>
+                <h3 className={`mt-3 text-xl font-semibold ${joint ? "" : "text-brand-900"}`}>{track.title}</h3>
+                <p className={`mt-2 text-md ${joint ? "text-brand-100" : "text-muted"}`}>{track.text}</p>
+                <ul className="mb-8 mt-5 space-y-3">
                   {track.points.map((point) => (
                     <li key={point} className="flex gap-3 text-md">
-                      <Check className="mt-1 size-4 shrink-0 text-verdigris-600" aria-hidden="true" />
-                      <span>{format(point, { limit: settings.abstract_word_limit })}</span>
+                      <Check className={`mt-1 size-4 shrink-0 ${joint ? "text-accent-300" : "text-verdigris-600"}`} aria-hidden="true" />
+                      <span>{format(point, { limit: joint ? settings.project_word_limit : settings.abstract_word_limit })}</span>
                     </li>
                   ))}
                 </ul>
-                <Link href={href} className={`btn mt-8 self-start ${primary ? "btn-accent" : "btn-secondary"}`}>
+                <Link href={href} className={`btn mt-auto self-start ${joint ? "bg-white text-brand-900 hover:bg-brand-100" : "btn-accent"}`}>
                   {track.cta}
                 </Link>
               </div>

@@ -1,8 +1,9 @@
 import type { Prisma } from "../src/generated/prisma/client";
 
 /**
- * Initial website content, extracted from proj.docx. See docs/REQUIREMENTS_SPEC.md
- * for where each text comes from and what still needs review.
+ * Initial website content: proj.docx, and the final faculty themes from
+ * مؤتمر الطلاب.docx. See docs/REQUIREMENTS_SPEC.md for where each text comes
+ * from and what still needs review.
  *
  * prisma/seed.ts loads it into a new database. From then on the content is
  * edited in the admin dashboard, not here. The fixed ids are what keeps a
@@ -20,7 +21,7 @@ const FACULTY_ID = {
   arts: "f0000000-0000-4000-8000-000000000008",
 };
 
-// Conference settings (flyer, page 1) and the official logos from iu.edu.eg
+// Conference settings (one-day forum; dates set on 16 December 2026) and the official logos from iu.edu.eg
 export const siteSettings: Prisma.SiteSettingsCreateManyInput = {
   id: 1,
   short_name: "IUSF 2027",
@@ -32,9 +33,9 @@ export const siteSettings: Prisma.SiteSettingsCreateManyInput = {
   university_name_ar: "جامعة الابتكار",
   university_url: "https://iu.edu.eg",
   academic_year: "2026/2027",
-  start_date: new Date("2027-04-19"),
+  start_date: new Date("2027-04-20"),
   end_date: new Date("2027-04-20"),
-  abstract_deadline: new Date("2027-02-01T23:59:59+02:00"),
+  abstract_deadline: new Date("2027-03-20T23:59:59+02:00"),
   project_deadline: null,
   submissions_open: true,
   abstract_word_limit: 250,
@@ -86,10 +87,10 @@ export const faculties: Prisma.FacultyCreateManyInput[] = [
     short_name_ar: "العلاج الطبيعي",
     icon: "activity",
     sort_order: 3,
-    intro_en: "Research themes for this faculty will be published here. Students can already submit under any of the four conference themes.",
-    intro_ar: "ستُنشر المحاور البحثية لهذه الكلية هنا. ويمكن للطلاب التقديم الآن ضمن أيٍّ من محاور المؤتمر الأربعة.",
-    description_en: "The Faculty of Physical Therapy takes part in IUSF 2027. Its proposed research and applied research themes will be listed on this page as soon as they are published.",
-    description_ar: "تشارك كلية العلاج الطبيعي في منتدى IUSF 2027، وستُدرج محاورها البحثية والتطبيقية المقترحة في هذه الصفحة فور نشرها.",
+    intro_en: "Five themes covering evidence-based practice, manual therapy, sports injuries, telerehabilitation and artificial intelligence, and scientific research methods.",
+    intro_ar: "خمسة محاور تشمل الممارسة القائمة على الأدلة، والعلاج اليدوي، والإصابات الرياضية، والتأهيل عن بُعد والذكاء الاصطناعي، ومنهجية البحث العلمي.",
+    description_en: "The Faculty of Physical Therapy proposes five research and applied research themes for IUSF 2027, from evidence-based practice and manual therapy to sports rehabilitation, telerehabilitation and research methodology.",
+    description_ar: "تقترح كلية العلاج الطبيعي خمسة محاور بحثية وتطبيقية لمنتدى IUSF 2027، تمتد من الممارسة القائمة على الأدلة والعلاج اليدوي إلى تأهيل الإصابات الرياضية والتأهيل عن بُعد ومنهجية البحث العلمي.",
   },
   {
     id: FACULTY_ID.dentistry,
@@ -100,10 +101,10 @@ export const faculties: Prisma.FacultyCreateManyInput[] = [
     short_name_ar: "طب الأسنان",
     icon: "tooth",
     sort_order: 4,
-    intro_en: "Research themes for this faculty will be published here. Students can already submit under any of the four conference themes.",
-    intro_ar: "ستُنشر المحاور البحثية لهذه الكلية هنا. ويمكن للطلاب التقديم الآن ضمن أيٍّ من محاور المؤتمر الأربعة.",
-    description_en: "The Faculty of Dentistry takes part in IUSF 2027. Its proposed research and applied research themes will be listed on this page as soon as they are published.",
-    description_ar: "تشارك كلية طب الأسنان في منتدى IUSF 2027، وستُدرج محاورها البحثية والتطبيقية المقترحة في هذه الصفحة فور نشرها.",
+    intro_en: "Five themes on advanced biomaterials, regenerative dentistry, digital dentistry and artificial intelligence, teledentistry and robotics, and special care dentistry.",
+    intro_ar: "خمسة محاور حول المواد الحيوية المتقدمة، وطب الأسنان التجديدي، وطب الأسنان الرقمي والذكاء الاصطناعي، وطب الأسنان عن بُعد والروبوتات، ورعاية الأسنان الخاصة.",
+    description_en: "The Faculty of Dentistry proposes five research and applied research themes for IUSF 2027, covering dental materials, regeneration, digital and technology-based care, and modern trends in dental practice.",
+    description_ar: "تقترح كلية طب الأسنان خمسة محاور بحثية وتطبيقية لمنتدى IUSF 2027، تشمل المواد السنية، والطب التجديدي، والرعاية الرقمية المعتمدة على التكنولوجيا، والاتجاهات الحديثة في الممارسة السنية.",
   },
   {
     id: FACULTY_ID.pharmacy,
@@ -128,10 +129,10 @@ export const faculties: Prisma.FacultyCreateManyInput[] = [
     short_name_ar: "التمريض",
     icon: "heart-pulse",
     sort_order: 6,
-    intro_en: "Research themes for this faculty will be published here. Students can already submit under any of the four conference themes.",
-    intro_ar: "ستُنشر المحاور البحثية لهذه الكلية هنا. ويمكن للطلاب التقديم الآن ضمن أيٍّ من محاور المؤتمر الأربعة.",
-    description_en: "The Faculty of Nursing takes part in IUSF 2027. Its proposed research and applied research themes will be listed on this page as soon as they are published.",
-    description_ar: "تشارك كلية التمريض في منتدى IUSF 2027، وستُدرج محاورها البحثية والتطبيقية المقترحة في هذه الصفحة فور نشرها.",
+    intro_en: "Four themes on nursing education, nursing practice and healthcare quality, research and entrepreneurship, and leadership and institutional sustainability.",
+    intro_ar: "أربعة محاور حول التعليم التمريضي، والممارسة التمريضية وجودة الرعاية الصحية، والبحث العلمي وريادة الأعمال، والقيادة والاستدامة المؤسسية.",
+    description_en: "The Faculty of Nursing proposes four research and applied research themes for IUSF 2027, linking innovation and sustainability to nursing education, practice, research and management.",
+    description_ar: "تقترح كلية التمريض أربعة محاور بحثية وتطبيقية لمنتدى IUSF 2027، تربط الابتكار والاستدامة بالتعليم والممارسة والبحث والإدارة في مجال التمريض.",
   },
   {
     id: FACULTY_ID["business-economics"],
@@ -142,8 +143,8 @@ export const faculties: Prisma.FacultyCreateManyInput[] = [
     short_name_ar: "الأعمال والاقتصاد",
     icon: "briefcase",
     sort_order: 7,
-    intro_en: "Eight applied themes, from AI-driven business decisions and digital finance to green projects, supply chains, international digital trade and social impact.",
-    intro_ar: "ثمانية محاور تطبيقية، من القرارات الذكية المدعومة بالذكاء الاصطناعي والحلول المالية الرقمية إلى المشروعات الخضراء وسلاسل الإمداد والتجارة الرقمية الدولية والأثر الاجتماعي.",
+    intro_en: "Five applied themes, from AI-driven business decisions and digital finance to green projects, digital marketing and supply chains.",
+    intro_ar: "خمسة محاور تطبيقية، من القرارات الذكية المدعومة بالذكاء الاصطناعي والحلول المالية الرقمية إلى المشروعات الخضراء والتسويق الرقمي وسلاسل الإمداد.",
     description_en: `Guided by the conference motto "From idea to innovation… and from innovation to impact", the Faculty of Business Administration and Economics seeks to turn students' knowledge and ideas into innovative, implementable solutions and projects that respond to economic, managerial and technological challenges and add value for businesses, society and the labour market.
 
 Within this framework, the Faculty proposes the following themes to encourage students to research, design and experiment, and to develop prototypes and practical initiatives with measurable impact.`,
@@ -167,15 +168,16 @@ Contributions will be evaluated on the clarity of the problem or need addressed,
     short_name_ar: "الفنون",
     icon: "palette",
     sort_order: 8,
-    intro_en: "Research themes for this faculty will be published here. Students can already submit under any of the four conference themes.",
-    intro_ar: "ستُنشر المحاور البحثية لهذه الكلية هنا. ويمكن للطلاب التقديم الآن ضمن أيٍّ من محاور المؤتمر الأربعة.",
-    description_en: "The Faculty of Arts takes part in IUSF 2027. Its proposed research and applied research themes will be listed on this page as soon as they are published.",
-    description_ar: "تشارك كلية الفنون في منتدى IUSF 2027، وستُدرج محاورها البحثية والتطبيقية المقترحة في هذه الصفحة فور نشرها.",
+    intro_en: "Six themes across product and interior design, visual arts and advertising, digital and interactive media, fashion, film and photography, and design for sustainability.",
+    intro_ar: "ستة محاور تشمل تصميم المنتجات والفراغات الداخلية، والفنون البصرية والإعلان، والوسائط الرقمية والتفاعلية، والأزياء، والتصوير والسينما، والتصميم من أجل الاستدامة.",
+    description_en: "The Faculty of Arts proposes six research and applied research themes for IUSF 2027, from furniture, graphic design and digital media to fashion, visual storytelling and design that improves quality of life.",
+    description_ar: "تقترح كلية الفنون ستة محاور بحثية وتطبيقية لمنتدى IUSF 2027، تمتد من تصميم الأثاث والجرافيك والوسائط الرقمية إلى الأزياء والسرد البصري والتصميم الذي يحسّن جودة الحياة.",
   },
 ];
 
 export const themes: Prisma.ThemeCreateManyInput[] = [
-  // Conference-wide themes (flyer "CONFERENCE THEMES" 01–04)
+  // Conference-wide themes (flyer "CONFERENCE THEMES" 01–04): shown on the homepage,
+  // not offered in the forms, where students choose the themes of their faculties.
   {
     id: "c0000000-0000-4000-8000-000000000001",
     sort_order: 1,
@@ -317,6 +319,110 @@ export const themes: Prisma.ThemeCreateManyInput[] = [
     source_ref: "proj.docx image 4 — Engineering table, row 5",
   },
 
+  // Physical Therapy (final themes document, Arabic list)
+  {
+    id: "a3000000-0000-4000-8000-000000000001",
+    faculty_id: FACULTY_ID["physical-therapy"],
+    sort_order: 1,
+    title_en: "Evidence-Based Practice in Physical Therapy and Rehabilitation",
+    title_ar: "الممارسة القائمة على الأدلة العلمية في العلاج الطبيعي وإعادة التأهيل",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Physical Therapy list, item 1",
+  },
+  {
+    id: "a3000000-0000-4000-8000-000000000002",
+    faculty_id: FACULTY_ID["physical-therapy"],
+    sort_order: 2,
+    title_en: "Recent Advances in Manual Therapy Techniques",
+    title_ar: "التطورات الحديثة في تقنيات العلاج اليدوي (Manual Therapy Techniques)",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Physical Therapy list, item 2",
+  },
+  {
+    id: "a3000000-0000-4000-8000-000000000003",
+    faculty_id: FACULTY_ID["physical-therapy"],
+    sort_order: 3,
+    title_en: "Sports Injuries: Modern Management and Rehabilitation Approaches and the Latest Clinical Guidelines",
+    title_ar: "الإصابات الرياضية أساليب الإدارة والتأهيل الحديثة وأحدث الإرشادات الإكلينيكية",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Physical Therapy list, item 3",
+  },
+  {
+    id: "a3000000-0000-4000-8000-000000000004",
+    faculty_id: FACULTY_ID["physical-therapy"],
+    sort_order: 4,
+    title_en: "Telerehabilitation and Artificial Intelligence in Physical Therapy: Modern Applications in Assessment and Treatment",
+    title_ar: "التأهيل عن بُعد والذكاء الاصطناعي في العلاج الطبيعي تطبيقات حديثة في التقييم والعلاج",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Physical Therapy list, item 4",
+  },
+  {
+    id: "a3000000-0000-4000-8000-000000000005",
+    faculty_id: FACULTY_ID["physical-therapy"],
+    sort_order: 5,
+    title_en: "Research Methodology and Searching Scientific Databases",
+    title_ar: "منهجية البحث العلمي والبحث في قواعد البيانات العلمية",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Physical Therapy list, item 5",
+  },
+
+  // Dentistry (final themes document, Arabic list)
+  {
+    id: "a4000000-0000-4000-8000-000000000001",
+    faculty_id: FACULTY_ID.dentistry,
+    sort_order: 1,
+    title_en: "Advanced Dental Biomaterials and Their Clinical Applications",
+    title_ar: "المواد الحيوية السنية المتقدمة وتطبيقاتها الاكلينيكية",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Dentistry list, item 1",
+  },
+  {
+    id: "a4000000-0000-4000-8000-000000000002",
+    faculty_id: FACULTY_ID.dentistry,
+    sort_order: 2,
+    title_en: "Regenerative Dentistry and Tissue Engineering",
+    title_ar: "طب الأسنان التجديدي وهندسة الأنسجة",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Dentistry list, item 2",
+  },
+  {
+    id: "a4000000-0000-4000-8000-000000000003",
+    faculty_id: FACULTY_ID.dentistry,
+    sort_order: 3,
+    title_en: "Digital Dentistry and Artificial Intelligence",
+    title_ar: "طب الأسنان الرقمي والذكاء الاصطناعي",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Dentistry list, item 3",
+  },
+  {
+    id: "a4000000-0000-4000-8000-000000000004",
+    faculty_id: FACULTY_ID.dentistry,
+    sort_order: 4,
+    title_en: "Technology-Based Patient Care: Teledentistry and Robotics",
+    title_ar: "رعاية المرضى المعتمدة على التكنولوجيا: طب الأسنان عن بُعد والروبوتات",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Dentistry list, item 4",
+  },
+  {
+    id: "a4000000-0000-4000-8000-000000000005",
+    faculty_id: FACULTY_ID.dentistry,
+    sort_order: 5,
+    title_en: "Special Care Dentistry and Modern Trends in Dental Practice",
+    title_ar: "رعاية الأسنان الخاصة والاتجاهات الحديثة في الممارسة السنية",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Dentistry list, item 5",
+  },
+
   // Pharmacy (image 6, bilingual list)
   {
     id: "a5000000-0000-4000-8000-000000000001",
@@ -351,7 +457,50 @@ export const themes: Prisma.ThemeCreateManyInput[] = [
     source_ref: "proj.docx image 6 — Pharmacy list, item 4",
   },
 
-  // Business Administration and Economics (images 3 + 2, Arabic memo).
+  // Nursing (final themes document, Arabic list)
+  {
+    id: "a6000000-0000-4000-8000-000000000001",
+    faculty_id: FACULTY_ID.nursing,
+    sort_order: 1,
+    title_en: "Innovation and Sustainability in Nursing Education",
+    title_ar: "الابتكار والاستدامة في التعليم التمريضي",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Nursing list, item 1",
+  },
+  {
+    id: "a6000000-0000-4000-8000-000000000002",
+    faculty_id: FACULTY_ID.nursing,
+    sort_order: 2,
+    title_en: "Innovation in Nursing Practice and Healthcare Quality",
+    title_ar: "الابتكار في الممارسة التمريضية وجودة الرعاية الصحية",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Nursing list, item 2",
+  },
+  {
+    id: "a6000000-0000-4000-8000-000000000003",
+    faculty_id: FACULTY_ID.nursing,
+    sort_order: 3,
+    title_en: "Scientific Research, Innovation and Entrepreneurship in Nursing",
+    title_ar: "البحث العلمي والابتكار وريادة الأعمال في التمريض",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Nursing list, item 3",
+  },
+  {
+    id: "a6000000-0000-4000-8000-000000000004",
+    faculty_id: FACULTY_ID.nursing,
+    sort_order: 4,
+    title_en: "Nursing Leadership and Management and Institutional Sustainability",
+    title_ar: "القيادة والإدارة التمريضية والاستدامة المؤسسية",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Nursing list, item 4",
+  },
+
+  // Business Administration and Economics (image 3, Arabic memo; themes 6–8 of the
+  // memo are not in the final themes document).
   // English versions translated by the development team (needs_review).
   {
     id: "a7000000-0000-4000-8000-000000000001",
@@ -413,41 +562,67 @@ export const themes: Prisma.ThemeCreateManyInput[] = [
     review_note: "English translated from the Arabic original — please verify.",
     source_ref: "proj.docx image 3 — Business memo, theme 5",
   },
+
+  // Arts (final themes document, Arabic list headed "Arts and Design")
   {
-    id: "a7000000-0000-4000-8000-000000000006",
-    faculty_id: FACULTY_ID["business-economics"],
-    sort_order: 6,
-    title_en: "Innovating Tools to Support Investment Decisions, Project Finance and Risk Management",
-    title_ar: "ابتكار أدوات لدعم القرارات الاستثمارية وتمويل المشروعات وإدارة المخاطر",
-    description_en: "Designing simplified models and tools to analyse investment opportunities, evaluate projects, study financial risk and improve financing decisions, and developing solutions that help small enterprises and start-ups reach suitable sources of finance.",
-    description_ar: "تصميم نماذج وأدوات مبسطة لتحليل الفرص الاستثمارية، وتقييم المشروعات، ودراسة المخاطر المالية، وتحسين قرارات التمويل، وتطوير حلول تساعد المشروعات الصغيرة والناشئة على الوصول إلى مصادر التمويل المناسبة.",
+    id: "a8000000-0000-4000-8000-000000000001",
+    faculty_id: FACULTY_ID.arts,
+    sort_order: 1,
+    title_en: "Design and Innovation in Products, Furniture and Interior Spaces",
+    title_ar: "التصميم والابتكار في المنتجات والأثاث والفراغات الداخلية",
     needs_review: true,
     review_note: "English translated from the Arabic original — please verify.",
-    source_ref: "proj.docx image 2 — Business memo, theme 6",
+    source_ref: "مؤتمر الطلاب.docx — Arts and Design list, item 1",
   },
   {
-    id: "a7000000-0000-4000-8000-000000000007",
-    faculty_id: FACULTY_ID["business-economics"],
-    sort_order: 7,
-    title_en: "Developing Digital Trade Platforms and Expanding Access to International Markets",
-    title_ar: "تطوير منصات التجارة الرقمية وتعزيز فرص الوصول إلى الأسواق الدولية",
-    description_en: "Creating and developing digital platforms that connect producers and small and medium-sized enterprises with international markets and buyers; exploring cross-border e-commerce models; easing export, import and digital payments; and using technology in international marketing, transaction management and logistics — widening the reach of local products and strengthening the competitiveness of enterprises in global markets.",
-    description_ar: "ابتكار وتطوير منصات رقمية تربط المنتجين والمشروعات الصغيرة والمتوسطة بالأسواق والمشترين الدوليين، واستكشاف نماذج التجارة الإلكترونية العابرة للحدود، وتيسير عمليات التصدير والاستيراد والمدفوعات الرقمية، وتوظيف التكنولوجيا في التسويق الدولي وإدارة المعاملات والخدمات اللوجستية، بما يعزز فرص انتشار المنتجات المحلية ويدعم تنافسية المشروعات في الأسواق العالمية.",
+    id: "a8000000-0000-4000-8000-000000000002",
+    faculty_id: FACULTY_ID.arts,
+    sort_order: 2,
+    title_en: "Visual Arts, Communication, Advertising and Graphic Design",
+    title_ar: "الفنون البصرية والاتصال والإعلان والتصميم الجرافيكي",
     needs_review: true,
-    review_note: "English translated from the Arabic original — please verify. Numbered \"6\" in the source (duplicate numbering); shown as theme 7.",
-    source_ref: "proj.docx image 2 — Business memo, second theme numbered 6",
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Arts and Design list, item 2",
   },
   {
-    id: "a7000000-0000-4000-8000-000000000008",
-    faculty_id: FACULTY_ID["business-economics"],
-    sort_order: 8,
-    title_en: "Innovating Projects with Social and Economic Impact to Empower Young People and Communities",
-    title_ar: "ابتكار مشروعات ذات أثر اجتماعي واقتصادي لتمكين الشباب والمجتمعات",
-    description_en: "Designing implementable initiatives and projects that address community and economic problems, support the economic empowerment of young people and women, and improve access to services and resources — with indicators to measure the project's social and economic impact.",
-    description_ar: "تصميم مبادرات ومشروعات قابلة للتنفيذ تعالج مشكلات مجتمعية واقتصادية، وتدعم التمكين الاقتصادي للشباب والمرأة، وتحسن فرص الوصول إلى الخدمات والموارد، مع وضع مؤشرات لقياس الأثر الاجتماعي والاقتصادي للمشروع.",
+    id: "a8000000-0000-4000-8000-000000000003",
+    faculty_id: FACULTY_ID.arts,
+    sort_order: 3,
+    title_en: "Digital Design, Interactive Media and Artificial Intelligence in Creativity",
+    title_ar: "التصميم الرقمي والوسائط التفاعلية والذكاء الاصطناعي في الإبداع",
     needs_review: true,
-    review_note: "English translated from the Arabic original — please verify. Numbered \"7\" in the source; shown as theme 8.",
-    source_ref: "proj.docx image 2 — Business memo, theme numbered 7",
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Arts and Design list, item 3",
+  },
+  {
+    id: "a8000000-0000-4000-8000-000000000004",
+    faculty_id: FACULTY_ID.arts,
+    sort_order: 4,
+    title_en: "Clothing, Fashion, Sustainable Materials and Responsible Design",
+    title_ar: "الأزياء والموضة والمواد المستدامة والتصميم المسؤول",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Arts and Design list, item 4",
+  },
+  {
+    id: "a8000000-0000-4000-8000-000000000005",
+    faculty_id: FACULTY_ID.arts,
+    sort_order: 5,
+    title_en: "Photography, Cinema, Television and Visual Storytelling",
+    title_ar: "التصوير والسينما والتلفزيون والسرد البصري",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Arts and Design list, item 5",
+  },
+  {
+    id: "a8000000-0000-4000-8000-000000000006",
+    faculty_id: FACULTY_ID.arts,
+    sort_order: 6,
+    title_en: "Design for Sustainability and Improving Quality of Life",
+    title_ar: "التصميم من أجل الاستدامة وتحسين جودة الحياة",
+    needs_review: true,
+    review_note: "English translated from the Arabic original — please verify.",
+    source_ref: "مؤتمر الطلاب.docx — Arts and Design list, item 6",
   },
 ];
 
@@ -529,14 +704,14 @@ export const contentBlocks: Prisma.ContentBlockCreateManyInput[] = [
     sort_order: 2,
     value_en: `IUSF 2027 is Innovation University's student forum for the {academic_year} academic year, and the second edition of its student scientific conference. It gives students a stage for work that begins as an idea and ends as something others can test, use or build on.
 
-The forum is organised around four conference themes, from green entrepreneurship to inclusive innovation. Each participating faculty also proposes research and applied research themes of its own, so a team can work within one discipline or across several.
+The forum is organised around four conference themes, from green entrepreneurship to inclusive innovation. Each of the eight faculties has its own research and applied research themes, and every submission is made under the themes of the faculties taking part.
 
-There are two ways to take part: submit a research abstract of up to {abstract_word_limit} words, or submit a project with a video demonstration and a GitHub repository. A project can bring together students and faculties from across the university.`,
+There are two ways to take part: submit a research abstract of up to {abstract_word_limit} words under one faculty, or submit a Joint Collaborative Project with a video demonstration and a GitHub repository. A joint project brings together students from more than one faculty to work on a shared challenge.`,
     value_ar: `منتدى IUSF 2027 هو الملتقى الطلابي لجامعة الابتكار للعام الأكاديمي {academic_year}، والدورة الثانية من مؤتمرها العلمي الطلابي. يمنح الطلاب منصة لعرض أعمال تبدأ بفكرة وتنتهي بشيء يمكن للآخرين اختباره أو استخدامه أو البناء عليه.
 
-يقوم المنتدى على أربعة محاور رئيسية، من ريادة الأعمال الخضراء إلى الابتكار الشامل. كما تقترح كل كلية مشاركة محاورها البحثية والتطبيقية الخاصة، بحيث يستطيع كل فريق العمل داخل تخصص واحد أو عبر عدة تخصصات.
+يقوم المنتدى على أربعة محاور رئيسية، من ريادة الأعمال الخضراء إلى الابتكار الشامل. ولكل كلية من الكليات الثماني محاورها البحثية والتطبيقية الخاصة، وتُقدَّم كل مشاركة ضمن محاور الكليات المشاركة فيها.
 
-وللمشاركة طريقان: تقديم ملخص بحثي لا يتجاوز {abstract_word_limit} كلمة، أو تقديم مشروع مع فيديو توضيحي ومستودع على GitHub. ويمكن للمشروع الواحد أن يجمع طلاباً وكليات من أنحاء الجامعة.`,
+وللمشاركة طريقان: تقديم ملخص بحثي لا يتجاوز {abstract_word_limit} كلمة ضمن كلية واحدة، أو تقديم مشروع تعاوني مشترك مع فيديو توضيحي ومستودع على GitHub. ويجمع المشروع المشترك طلاباً من أكثر من كلية للعمل على تحدٍّ واحد.`,
   },
   {
     key: "home.submission_intro",
@@ -544,8 +719,8 @@ There are two ways to take part: submit a research abstract of up to {abstract_w
     label: "Submission section introduction",
     help_text: "Paragraph describing the two submission buttons at the end of the homepage.",
     sort_order: 3,
-    value_en: "Choose the track that fits your work. Submit an abstract to present research, a case study or a review. Submit a project to show something your team has built, with a video demonstration and a link to its GitHub repository.",
-    value_ar: "اختر المسار المناسب لعملك. قدّم ملخصاً بحثياً لعرض بحث أو دراسة حالة أو مراجعة علمية، أو قدّم مشروعاً لعرض ما أنجزه فريقك مع فيديو توضيحي ورابط مستودعه على GitHub.",
+    value_en: "Choose the track that fits your work. Submit an abstract to present research, a case study or a review from one faculty. Choose the Joint Collaborative Project to show something a team from several faculties has built together, with a video demonstration and a link to its GitHub repository.",
+    value_ar: "اختر المسار المناسب لعملك. قدّم ملخصاً بحثياً لعرض بحث أو دراسة حالة أو مراجعة علمية من كلية واحدة، أو اختر المشروع التعاوني المشترك لعرض ما أنجزه فريق يضم أكثر من كلية، مع فيديو توضيحي ورابط مستودعه على GitHub.",
   },
   {
     key: "submission.guidelines",
@@ -553,15 +728,15 @@ There are two ways to take part: submit a research abstract of up to {abstract_w
     label: "Submission guidelines",
     help_text: "One guideline per line, each starting with \"- \".",
     sort_order: 4,
-    value_en: `- Abstracts are limited to {abstract_word_limit} words and should present original research, a case study, an innovative project or a thoughtful review relevant to the conference themes.
-- An abstract belongs to exactly one faculty. A project can involve one or more faculties.
-- Choose one research theme: one of your faculty's themes or one of the four conference themes.
+    value_en: `- Abstracts are limited to {abstract_word_limit} words and should present original research, a case study, an innovative project or a thoughtful review relevant to the chosen themes.
+- An abstract belongs to exactly one faculty. The Joint Collaborative Project is for teams that bring several faculties together.
+- Choose one or more research themes of the faculty or faculties you select.
 - Register every team member with their student ID and full name, and mark exactly one team leader.
 - Give your supervisor's name and a WhatsApp number the organising committee can use to reach the team.
 - Submissions are made electronically through the two forms on this website. Keep the reference number you receive.`,
-    value_ar: `- لا يتجاوز الملخص {abstract_word_limit} كلمة، ويعرض بحثاً أصيلاً أو دراسة حالة أو مشروعاً مبتكراً أو مراجعة علمية ذات صلة بمحاور المؤتمر.
-- يتبع الملخص كلية واحدة فقط، بينما يمكن أن يشارك في المشروع كلية واحدة أو أكثر.
-- اختر محوراً بحثياً واحداً: أحد محاور كليتك أو أحد محاور المؤتمر الأربعة.
+    value_ar: `- لا يتجاوز الملخص {abstract_word_limit} كلمة، ويعرض بحثاً أصيلاً أو دراسة حالة أو مشروعاً مبتكراً أو مراجعة علمية ذات صلة بالمحاور المختارة.
+- يتبع الملخص كلية واحدة فقط، أما المشروع التعاوني المشترك فهو للفرق التي تجمع أكثر من كلية.
+- اختر محوراً بحثياً واحداً أو أكثر من محاور الكلية أو الكليات التي تحددها.
 - سجّل جميع أعضاء الفريق بالرقم الجامعي والاسم الكامل، وحدد قائداً واحداً للفريق.
 - أدخل اسم المشرف ورقم واتساب يمكن للجنة المنظمة التواصل مع الفريق من خلاله.
 - يتم التقديم إلكترونياً من خلال النموذجين المتاحين على هذا الموقع. احتفظ برقم المرجع الذي يظهر لك بعد التقديم.`,
@@ -581,8 +756,8 @@ There are two ways to take part: submit a research abstract of up to {abstract_w
     label: "Project form introduction",
     help_text: "Shown at the top of the project form.",
     sort_order: 6,
-    value_en: "Projects can involve several faculties. Fields marked with an asterisk are required.",
-    value_ar: "يمكن أن يشارك في المشروع أكثر من كلية. الحقول المميزة بعلامة النجمة مطلوبة.",
+    value_en: "For collaborative projects that bring several faculties together. Select every participating faculty, then choose from their themes. Fields marked with an asterisk are required.",
+    value_ar: "للمشروعات التعاونية التي تجمع أكثر من كلية. حدد كل الكليات المشاركة، ثم اختر من محاورها. الحقول المميزة بعلامة النجمة مطلوبة.",
   },
   {
     key: "confirmation.next_steps",
@@ -592,15 +767,6 @@ There are two ways to take part: submit a research abstract of up to {abstract_w
     sort_order: 7,
     value_en: "Keep this reference number and quote it in any message about your submission. The organising committee may contact your team leader on the WhatsApp number you provided.",
     value_ar: "احتفظ برقم المرجع هذا واذكره في أي مراسلة تخص مشاركتك. قد تتواصل اللجنة المنظمة مع قائد الفريق عبر رقم الواتساب الذي أدخلته.",
-  },
-  {
-    key: "faculty.no_themes",
-    group_name: "faculties",
-    label: "Faculty without published themes",
-    help_text: "Shown on a faculty page that has no published themes yet.",
-    sort_order: 8,
-    value_en: "This faculty's proposed research themes will be published here. Until then, you can submit under any of the four conference themes.",
-    value_ar: "ستُنشر المحاور البحثية المقترحة لهذه الكلية هنا. وحتى ذلك الحين يمكنك التقديم ضمن أيٍّ من محاور المؤتمر الأربعة.",
   },
   {
     key: "footer.about",

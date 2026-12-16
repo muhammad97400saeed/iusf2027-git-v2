@@ -15,8 +15,7 @@ export interface TableRow {
   reference: string;
   group: string;
   faculties: string;
-  theme: string;
-  isConferenceTheme: boolean;
+  themes: string[];
   title?: string;
   leader: string;
   members: number;
@@ -141,7 +140,7 @@ export function SubmissionTable({
               <th className="px-3 py-3 text-start font-medium">{c.reference}</th>
               <th className="px-3 py-3 text-start font-medium">{type === "project" ? c.title : c.group}</th>
               <th className="px-3 py-3 text-start font-medium">{type === "project" ? c.faculties : c.faculty}</th>
-              <th className="px-3 py-3 text-start font-medium">{c.theme}</th>
+              <th className="px-3 py-3 text-start font-medium">{c.themes}</th>
               <th className="px-3 py-3 text-start font-medium">{c.leader}</th>
               <th className="px-3 py-3 text-end font-medium">{c.members}</th>
               {type === "project" && <th className="px-3 py-3 text-start font-medium">{c.links}</th>}
@@ -177,7 +176,11 @@ export function SubmissionTable({
                   <span className="line-clamp-2">{r.faculties}</span>
                 </td>
                 <td className="max-w-64 px-3 py-3 text-muted">
-                  <span className="line-clamp-2" title={r.theme}>{r.theme}</span>
+                  <ul className="space-y-1">
+                    {r.themes.map((th) => (
+                      <li key={th} className="line-clamp-2" title={th}>{th}</li>
+                    ))}
+                  </ul>
                 </td>
                 <td className="max-w-44 px-3 py-3">
                   <span className="flex items-center gap-1.5">

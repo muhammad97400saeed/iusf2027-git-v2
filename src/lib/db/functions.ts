@@ -74,6 +74,19 @@ export const FUNCTIONS = {
   admin_dashboard_stats: { returns: "jsonb", args: { p_days: "integer" } },
   admin_my_overview: { returns: "jsonb", args: {} },
   admin_reports: { returns: "jsonb", args: {} },
+  admin_save_user: {
+    returns: "boolean",
+    args: {
+      p_user: "uuid",
+      p_email: "text",
+      p_full_name: "text",
+      p_role: "text",
+      p_is_active: "boolean",
+      p_assigned_faculty: "uuid",
+      p_allowed_faculties: "uuid[]",
+      p_must_change_password: "boolean",
+    },
+  },
   admin_audit_list: { returns: "jsonb", args: { p_limit: "integer", p_offset: "integer", p_action: "text" } },
 } as const;
 

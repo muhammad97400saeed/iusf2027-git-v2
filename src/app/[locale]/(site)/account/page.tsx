@@ -10,7 +10,7 @@ import { createSessionClient } from "@/lib/supabase/server";
 import { studentSignOut } from "@/actions/student";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { formatDateTime } from "@/lib/format";
-import type { SubmissionStatus } from "@/lib/data/types";
+import type { SubmissionStatus, SubmissionTheme } from "@/lib/data/types";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
@@ -22,7 +22,7 @@ interface MySubmission {
   group_name: string;
   title: string | null;
   team_message: string | null;
-  theme: { title_en: string; title_ar: string };
+  themes: SubmissionTheme[];
 }
 
 export default async function StudentAccountPage({ params }: { params: Promise<{ locale: string }> }) {
@@ -81,9 +81,12 @@ export default async function StudentAccountPage({ params }: { params: Promise<{
                   <h2 className="mt-1 text-lg font-semibold text-brand-900" dir="auto">
                     {s.title ?? s.group_name}
                   </h2>
-                  <p className="mt-1 text-sm text-muted">
-                    {pick(s.theme, "title", locale)} — {formatDateTime(s.submitted_at, locale)}
-                  </p>
+                  <p className="mt-1 text-sm text-muted">{formatDateTime(s.submitted_at, locale)}</p>
+                  <ul className="mt-2 list-inside list-disc text-sm text-muted" aria-label={dict.track.result.themes}>
+                    {s.themes.map((th) => (
+                      <li key={th.id}>{pick(th, "title", locale)}</li>
+                    ))}
+                  </ul>
                 </div>
                 <StatusBadge status={s.status} label={dict.statuses[s.status]} />
               </div>

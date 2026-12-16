@@ -82,6 +82,19 @@ async def fill_team(page, group, members, supervisor="Dr. Laila Hassan", phone="
         await page.fill(f"#f-members-{i}-full_name", name)
 
 
+def theme_boxes(page):
+    return page.locator("[data-testid=theme-group] input[name=themes]")
+
+
+def faculty_input(page, name):
+    """The radio button or checkbox of a faculty (its group of themes has the same name)."""
+    return page.locator("input[name=faculty], input[name=faculties]").and_(page.get_by_label(name))
+
+
+async def theme_names(page):
+    return " | ".join(await page.locator("[data-testid=theme-group] label").all_inner_texts())
+
+
 async def login(page, who, locale="en"):
     email, password = USERS[who]
     await page.goto(f"{BASE}/{locale}/admin/login")
@@ -101,6 +114,15 @@ async def t_home(ctx):
         assert await page.get_attribute("html", "dir") == d
         assert await page.locator("#faculties li.card").count() == 8
         assert await page.locator("#themes ol li").count() == 4
+        # one day, one deadline
+        text = await page.locator("body").inner_text()
+        for needle in {"en": ("20 April 2027", "20 March 2027"), "ar": ("20 أبريل 2027", "20 مارس 2027")}[locale]:
+            assert needle in text, (locale, needle)
+        for old in ("19–20", "19-20", "1 February", "1 فبراير"):
+            assert old not in text, (locale, old)
+        # the two main actions, in order, next to each other at the top
+        main_links = await page.locator("main a[href*='/submit/']").evaluate_all("els => els.map(e => e.getAttribute('href'))")
+        assert main_links[:2] == [f"/{locale}/submit/abstract", f"/{locale}/submit/project"], main_links
         await page.wait_for_timeout(3200)
         await shot(page, f"01-home-{locale}-desktop")
     await page.goto(f"{BASE}/en")
@@ -119,11 +141,30 @@ async def t_redirects(ctx):
     await page.close()
 
 
+@test("Sign in is in the header (English, Arabic, phone) and no longer in the footer")
+async def t_sign_in_link(ctx):
+    page = await ctx.new_page()
+    for locale, label in (("en", "Sign in"), ("ar", "تسجيل الدخول")):
+        await page.set_viewport_size({"width": 1440, "height": 900})
+        await page.goto(f"{BASE}/{locale}")
+        assert await page.locator("footer a[href*='/admin']").count() == 0
+        for width in (1440, 390):
+            await page.set_viewport_size({"width": width, "height": 800})
+            link = page.locator(f"a[href='/{locale}/admin']:visible").first
+            assert (await link.inner_text()).strip() == label
+            box = await link.bounding_box()
+            assert box["y"] < 60 and 0 <= box["x"] and box["x"] + box["width"] <= width, (locale, width, box)
+        await link.click()
+        await page.wait_for_url(f"**/{locale}/admin/login*")
+        assert (await page.locator("h1").inner_text()).strip() == label
+    await page.close()
+
+
 @test("All eight faculty pages work from the faculty tab bar, with the right themes")
 async def t_faculties(ctx):
     page = await ctx.new_page()
-    expected = {"computers-it": 6, "engineering": 5, "physical-therapy": 0, "dentistry": 0,
-                "pharmacy": 4, "nursing": 0, "business-economics": 8, "arts": 0}
+    expected = {"computers-it": 6, "engineering": 5, "physical-therapy": 5, "dentistry": 5,
+                "pharmacy": 4, "nursing": 4, "business-economics": 5, "arts": 6}
     await page.goto(f"{BASE}/en")
     tabs = page.locator("nav[aria-label='Faculty pages'] a")
     assert await tabs.count() == 8
@@ -135,15 +176,14 @@ async def t_faculties(ctx):
             assert r.status == 200, (slug, r.status)
             cards = await page.locator("ol.mt-8 > li").count()
             assert cards == expected[slug], (slug, locale, cards)
-            if expected[slug] == 0:
-                # Fallback: the four conference themes are listed instead
-                assert await page.locator("ol.mt-4 > li").count() == 4
+            text = await page.locator("main").inner_text()
+            assert "will be published here" not in text and "ستُنشر" not in text, (slug, locale)
     await page.goto(f"{BASE}/en/faculties/business-economics")
     await shot(page, "03-faculty-business-en")
     await page.goto(f"{BASE}/ar/faculties/computers-it")
     await shot(page, "04-faculty-computers-ar")
     await page.goto(f"{BASE}/en/faculties/nursing")
-    await shot(page, "05-faculty-nursing-en-no-themes")
+    await shot(page, "05-faculty-nursing-en")
     await page.close()
 
 
@@ -171,12 +211,9 @@ async def t_abstract_empty(ctx):
     await page.click("[data-testid=submit-button]")
     summary = page.locator("[data-testid=error-summary]")
     await expect(summary).to_be_visible()
-    text = await summary.inner_text()
-    for needle in ("Choose a faculty", "This field is required", "Choose one team leader") :
-        pass
     assert await page.locator("#err-group_name").count() == 1
     assert await page.locator("#err-faculty_id").count() == 1
-    assert await page.locator("#err-theme_id").count() == 1
+    assert "at least one research theme" in await page.locator("#err-theme_ids").inner_text()
     assert await page.locator("#err-abstract").count() == 1
     assert await page.locator("#err-whatsapp").count() == 1
     await shot(page, "07-abstract-validation-en")
@@ -190,14 +227,24 @@ async def t_abstract_faculty(ctx):
     radios = page.locator("input[name=faculty]")
     assert await radios.count() == 8
     assert await radios.first.get_attribute("type") == "radio"
-    await page.get_by_label("Faculty of Engineering").check()
-    await page.get_by_label("Faculty of Pharmacy").check()
-    checked = await page.locator("input[name=faculty]:checked").count()
-    assert checked == 1
-    options = await page.locator("#f-theme_id option").all_inner_texts()
-    assert any("Herbal" in o for o in options)
-    assert not any("Smart and Sustainable Cities" in o for o in options)
-    assert any("Teamwork for Change" in o for o in options)  # conference themes always offered
+    assert await theme_boxes(page).count() == 0  # no themes before a faculty is chosen
+    await faculty_input(page, "Faculty of Engineering").check()
+    assert await theme_boxes(page).count() == 5
+    assert await theme_boxes(page).first.get_attribute("type") == "checkbox"
+    await theme_boxes(page).nth(0).check()
+    await theme_boxes(page).nth(2).check()
+    await expect(page.locator("[data-testid=theme-count]")).to_have_text("Selected: 2")
+    await faculty_input(page, "Faculty of Pharmacy").check()
+    assert await page.locator("input[name=faculty]:checked").count() == 1
+    # only the new faculty's themes, and nothing of the old selection
+    assert await page.locator("[data-testid=theme-group]").count() == 1
+    assert await theme_boxes(page).count() == 4
+    assert await page.locator("input[name=themes]:checked").count() == 0
+    names = await theme_names(page)
+    assert "Herbal" in names and "Smart and Sustainable Cities" not in names
+    assert "Teamwork for Change" not in names  # conference themes are not offered
+    await faculty_input(page, "Faculty of Engineering").check()
+    assert await page.locator("input[name=themes]:checked").count() == 0
     await page.close()
 
 
@@ -262,8 +309,8 @@ async def t_too_fast(ctx):
     page = await ctx.new_page()
     await page.goto(f"{BASE}/en/submit/abstract")
     await page.evaluate("sessionStorage.clear()")
-    await page.get_by_label("Faculty of Computers and Information Technology").check()
-    await page.select_option("#f-theme_id", index=1)
+    await faculty_input(page, "Faculty of Computers and Information Technology").check()
+    await theme_boxes(page).first.check()
     await page.fill("#f-abstract", words(40))
     await fill_team(page, "Speedy Bots", [("BOT-1", "Bot Name")])
     await page.click("[data-testid=submit-button]")
@@ -282,8 +329,9 @@ async def t_abstract_submit(ctx):
     await page.goto(f"{BASE}/en/submit/abstract?faculty=computers-it")
     await page.evaluate("sessionStorage.clear()")
     await page.reload()
-    assert await page.get_by_label("Faculty of Computers and Information Technology").is_checked()
-    await page.select_option("#f-theme_id", label="From Data to Intelligence: AI, Machine Learning, Data Science, and Intelligent Decision-Making")
+    assert await faculty_input(page, "Faculty of Computers and Information Technology").is_checked()
+    await page.get_by_label("From Data to Intelligence: AI, Machine Learning, Data Science, and Intelligent Decision-Making").check()
+    await theme_boxes(page).nth(3).check()
     await page.fill("#f-abstract", "This study proposes a machine learning model that forecasts campus energy demand from sensor data. " + words(60, "data"))
     await fill_team(page, ABSTRACT_GROUP, [("2023-1101", "Mariam Adel"), ("2023-1102", "Youssef Samir"), ("2023-1103", "Nour El-Din Tarek")])
     await page.locator("input[name=team-leader]").nth(1).check()
@@ -308,6 +356,10 @@ async def t_abstract_submit(ctx):
                   where a.reference_code = '{code}'""")
     assert row == "submitted|computers-it|Green Data Lab (test)|+201005551234|75|3|Youssef Samir", row
     assert sql(f"select count(*) from teams where group_name = '{ABSTRACT_GROUP}'") == "1"
+    themes = sql(f"""select count(*) || '/' || count(*) filter (where th.faculty_id = a.faculty_id)
+                     from abstract_themes x join themes th on th.id = x.theme_id join abstract_submissions a on a.id = x.abstract_id
+                     where a.reference_code = '{code}'""")
+    assert themes == "2/2", themes
     await page.close()
 
 
@@ -317,8 +369,14 @@ async def t_abstract_ar(ctx):
     await page.goto(f"{BASE}/ar/submit/abstract")
     await page.evaluate("sessionStorage.clear()")
     await page.reload()
-    await page.get_by_label("كلية إدارة الأعمال والاقتصاد").check()
-    await page.select_option("#f-theme_id", label="تصميم مشروعات خضراء لتحويل الموارد المهدرة إلى فرص اقتصادية مستدامة")
+    await faculty_input(page, "كلية إدارة الأعمال والاقتصاد").check()
+    assert await theme_boxes(page).count() == 5
+    assert "تصميم مشروعات خضراء لتحويل الموارد المهدرة إلى فرص اقتصادية مستدامة" in await theme_names(page)
+    await page.get_by_label("تصميم مشروعات خضراء لتحويل الموارد المهدرة إلى فرص اقتصادية مستدامة").check()
+    # right to left: the box is on the right of its text
+    box = await theme_boxes(page).first.bounding_box()
+    label = await page.locator("[data-testid=theme-group] label").first.bounding_box()
+    assert box["x"] > label["x"] + label["width"] / 2, (box, label)
     await page.fill("#f-abstract", "يقترح هذا البحث نموذج أعمال لإعادة تدوير مخلفات المقاهي الجامعية وتحويلها إلى سماد عضوي " + words(30, "كلمة"))
     await page.fill("#f-group_name", "فريق الاقتصاد الأخضر (اختبار)")
     await page.fill("#f-supervisor_name", "د. منى السيد")
@@ -341,6 +399,40 @@ async def t_abstract_ar(ctx):
 PROJECT_TITLE = "Smart irrigation controller (test)"
 
 
+@test("Joint project form: themes follow the selected faculties; valid selections are kept")
+async def t_project_themes(ctx):
+    page = await ctx.new_page()
+    await page.goto(f"{BASE}/en/submit/project")
+    await page.evaluate("sessionStorage.clear()")
+    await page.reload()
+    await expect(page.locator("h1")).to_contain_text("Joint Collaborative Project")
+    await page.click("[data-testid=submit-button]")
+    await expect(page.locator("#err-faculty_ids")).to_contain_text("at least one faculty")
+    await expect(page.locator("#err-theme_ids")).to_contain_text("at least one research theme")
+    groups = page.locator("[data-testid=theme-group]")
+    eng, pharmacy, nursing = (faculty_input(page, f"Faculty of {n}") for n in ("Engineering", "Pharmacy", "Nursing"))
+    await eng.check()
+    assert await theme_boxes(page).count() == 5
+    await theme_boxes(page).nth(1).check()
+    await pharmacy.check()
+    assert await groups.count() == 2 and await theme_boxes(page).count() == 9
+    assert await page.locator("input[name=themes]:checked").count() == 1  # kept when a faculty is added
+    await groups.nth(1).locator("input").first.check()
+    await nursing.check()
+    assert await theme_boxes(page).count() == 13
+    values = await theme_boxes(page).evaluate_all("els => els.map(e => e.value)")
+    assert len(set(values)) == 13  # every theme once
+    await expect(page.locator("[data-testid=theme-count]")).to_have_text("Selected: 2")
+    await eng.uncheck()  # takes its themes and its selected theme away, nothing else
+    assert await theme_boxes(page).count() == 8
+    await expect(page.locator("[data-testid=theme-count]")).to_have_text("Selected: 1")
+    assert "Smart and Sustainable Cities" not in await theme_names(page)
+    await eng.check()
+    await expect(page.locator("[data-testid=theme-count]")).to_have_text("Selected: 1")
+    await page.evaluate("sessionStorage.clear()")
+    await page.close()
+
+
 @test("Project form: multiple faculties, URL validation, saved with both faculties")
 async def t_project(ctx):
     page = await ctx.new_page()
@@ -349,13 +441,12 @@ async def t_project(ctx):
     await page.reload()
     boxes = page.locator("input[name=faculties]")
     assert await boxes.count() == 8 and await boxes.first.get_attribute("type") == "checkbox"
-    await page.get_by_label("Faculty of Engineering").check()
-    await page.get_by_label("Faculty of Computers and Information Technology").check()
-    options = await page.locator("#f-theme_id option").all_inner_texts()
-    assert any("Smart and Sustainable Cities" in o for o in options)
-    assert any("Beyond Technology" in o for o in options)
-    assert not any("Herbal" in o for o in options)
-    await page.select_option("#f-theme_id", label="New and Renewable Energy & Energy Efficiency")
+    await faculty_input(page, "Faculty of Engineering").check()
+    await faculty_input(page, "Faculty of Computers and Information Technology").check()
+    names = await theme_names(page)
+    assert "Smart and Sustainable Cities" in names and "Beyond Technology" in names and "Herbal" not in names
+    await page.get_by_label("New and Renewable Energy & Energy Efficiency").check()
+    await page.get_by_label("Beyond Technology").check()
     await page.fill("#f-title", PROJECT_TITLE)
     await page.fill("#f-description", "A low-cost IoT controller that waters campus gardens only when soil moisture drops. " + words(40, "sensor"))
     await page.fill("#f-video_url", "not a link")
@@ -377,6 +468,9 @@ async def t_project(ctx):
     row = sql(f"""select p.video_url, p.github_url, (select string_agg(f.slug, ',' order by f.slug) from project_faculties pf join faculties f on f.id = pf.faculty_id where pf.project_id = p.id)
                   from project_submissions p where p.reference_code = '{code}'""")
     assert row == "https://youtu.be/abc123XYZ|https://github.com/agritech-makers/smart-irrigation|computers-it,engineering", row
+    themes = sql(f"""select string_agg(f.slug, ',' order by f.slug) from project_themes x join themes th on th.id = x.theme_id
+                     join faculties f on f.id = th.faculty_id join project_submissions p on p.id = x.project_id where p.reference_code = '{code}'""")
+    assert themes == "computers-it,engineering", themes
     await page.close()
 
 
@@ -431,7 +525,7 @@ async def t_track(ctx):
     result = page.locator("#track-result")
     await expect(result).to_contain_text("Current status")
     main = await page.locator("main").inner_text()
-    assert "Submitted" in main and ABSTRACT_GROUP in main
+    assert "Submitted" in main and ABSTRACT_GROUP in main and "From Data to Intelligence" in main
     assert "2023-1102" not in main and "1005551234" not in main  # no student IDs or phone numbers
     await shot(page, "30-track-result-en")
     # leader's student ID + WhatsApp (local format), in Arabic
@@ -568,10 +662,10 @@ async def t_editor_theme(ctx):
     await shot(page, "24-admin-faculty-editor-en")
     public = await ctx.new_page()
     await public.goto(f"{BASE}/en/faculties/physical-therapy")
-    await expect(public.locator("ol.mt-8 > li")).to_have_count(1)
+    await expect(public.locator("ol.mt-8 > li")).to_have_count(6)
     await public.goto(f"{BASE}/en/submit/abstract")
-    await public.get_by_label("Faculty of Physical Therapy").check()
-    assert "Rehabilitation Technologies (admin test)" in " ".join(await public.locator("#f-theme_id option").all_inner_texts())
+    await faculty_input(public, "Faculty of Physical Therapy").check()
+    assert "Rehabilitation Technologies (admin test)" in await theme_names(public)
     # unpublish -> disappears
     theme_id = sql("select id from themes where title_en = 'Rehabilitation Technologies (admin test)'")
     await page.reload()
@@ -582,7 +676,7 @@ async def t_editor_theme(ctx):
     await expect(item.locator("[role=status]")).to_contain_text("Theme saved")
     assert sql(f"select is_published from themes where id = '{theme_id}'") == "f"
     await public.goto(f"{BASE}/en/faculties/physical-therapy")
-    await expect(public.locator("ol.mt-8 > li")).to_have_count(0)
+    await expect(public.locator("ol.mt-8 > li")).to_have_count(5)
     await public.close()
     await page.close()
 
@@ -656,7 +750,7 @@ async def t_settings(ctx):
     await page.check("input[name=submissions_open]")
     await page.click("button:has-text('Save settings')")
     wait_sql("select submissions_open from site_settings", "t")
-    assert sql("select submissions_open, abstract_word_limit, to_char(abstract_deadline at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI') from site_settings") == "t|250|2027-02-01 23:59"
+    assert sql("select submissions_open, abstract_word_limit, to_char(abstract_deadline at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI') from site_settings") == "t|250|2027-03-20 23:59"
     await public.close()
     await page.close()
 
@@ -689,6 +783,10 @@ async def t_users(ctx):
     form = page.locator("form:has(button:has-text('Create admin account'))")
     await form.locator("input[name=full_name]").fill("New Reviewer")
     await form.locator("input[name=email]").fill("new.reviewer@iusf.test")
+    await form.locator("select[name=role]").select_option("reviewer")
+    await form.locator("select[name=assigned_faculty]").select_option(label="Faculty of Nursing")
+    await form.get_by_label("Faculty of Pharmacy", exact=True).check()
+    await form.get_by_label("Faculty of Dentistry", exact=True).check()
     await form.get_by_label("I'll give them a temporary password").check()
     await form.locator("input[name=password]").fill("alllowercaseletters")  # long enough, too simple
     await form.locator("button:has-text('Create admin account')").click()
@@ -696,8 +794,15 @@ async def t_users(ctx):
     await form.locator("input[name=password]").fill("TempPassword#123")
     await form.locator("button:has-text('Create admin account')").click()
     await expect(page.locator("main")).to_contain_text("Admin account ready")
+    # the form starts afresh: invitation again, and no password field
+    assert await form.locator("input[name=mode][value=invite]").is_checked()
+    await expect(form.locator("input[name=password]")).to_have_count(0)
     await shot(page, "26-admin-users-en")
     assert sql("select role || ':' || must_change_password from admin_users where email = 'new.reviewer@iusf.test'") == "reviewer:true"
+    access = """select f.slug || ':' || (select string_agg(x.slug, ',' order by x.slug) from admin_user_faculties uf
+                join faculties x on x.id = uf.faculty_id where uf.user_id = a.user_id)
+                from admin_users a join faculties f on f.id = a.assigned_faculty_id where a.email = 'new.reviewer@iusf.test'"""
+    assert sql(access) == "nursing:dentistry,pharmacy", sql(access)
     other = await ctx.browser.new_context()
     p2 = await other.new_page()
     await p2.goto(f"{BASE}/en/admin/login")
@@ -723,6 +828,72 @@ async def t_users(ctx):
     await p2.click("button:has-text('Change password')")
     await expect(p2.locator("main")).to_contain_text("current password is not correct")
     await shot(p2, "35-admin-account-en")
+    await other.close()
+    await page.close()
+
+
+@test("Access by faculty: an admin sees, opens and exports only the allowed faculties; the Super Admin changes them")
+async def t_faculty_access(ctx):
+    page = await ctx.new_page()
+    await login(page, "super")
+    await page.goto(f"{BASE}/en/admin/users")
+    row = page.locator("tbody tr", has_text="conference@iusf.test")
+    await row.get_by_role("button", name="Edit").click()
+    form = page.locator("form:has(button:has-text('Save changes'))")
+    await form.locator("select[name=assigned_faculty]").select_option(label="Faculty of Computers and Information Technology")
+    await form.get_by_role("button", name="Clear all").click()
+    await form.get_by_label("Faculty of Engineering", exact=True).check()
+    await shot(page, "39-admin-user-edit-en")
+    await form.locator("button:has-text('Save changes')").click()
+    query = """select a.role || ':' || a.is_active || ':' || f.slug || ':' || (select string_agg(x.slug, ',' order by x.slug)
+               from admin_user_faculties uf join faculties x on x.id = uf.faculty_id where uf.user_id = a.user_id)
+               from admin_users a join faculties f on f.id = a.assigned_faculty_id where a.email = 'conference@iusf.test'"""
+    assert wait_sql(query, "conference_admin:true:computers-it:engineering") == "conference_admin:true:computers-it:engineering", sql(query)
+    # the Super Admin's own row offers the name only
+    await row.get_by_role("button", name="Close").click()
+    await page.locator("tbody tr", has_text="admin@iusf.test").first.get_by_role("button", name="Edit").click()
+    await expect(form).to_contain_text("can't change your own role")
+    assert await form.locator("select, input[type=checkbox]").count() == 0
+
+    other = await ctx.browser.new_context(viewport={"width": 1440, "height": 900})
+    conf = await other.new_page()
+    await login(conf, "conf")
+    # Assigned to Computers & IT, allowed Engineering: the abstracts (Computers, Business) are out of reach ...
+    await conf.goto(f"{BASE}/en/admin/abstracts")
+    await expect(conf.locator("[data-testid=faculty-scope]")).to_contain_text("Faculty of Engineering")
+    assert await conf.locator("tbody tr").count() == 0
+    assert "Computers" not in " ".join(await conf.locator("select[name=faculty] option").all_inner_texts())
+    cs = sql("select id from faculties where slug = 'computers-it'")
+    await conf.goto(f"{BASE}/en/admin/abstracts?faculty={cs}")
+    assert await conf.locator("tbody tr").count() == 0
+    sub_id = sql(f"select id from abstract_submissions where reference_code = '{STATE['abstract_ref']}'")
+    r = await conf.goto(f"{BASE}/en/admin/abstracts/{sub_id}")
+    assert r.status == 404 or await conf.locator("text=Mariam Adel").count() == 0
+    assert "Mariam Adel" not in await conf.content() and STATE["abstract_ref"] not in await conf.content()
+    for extra in ("", f"&faculty={cs}", f"&q={STATE['abstract_ref']}"):
+        r = await conf.request.get(f"{BASE}/api/admin/export?type=abstract&format=csv&locale=en{extra}")
+        body = (await r.body()).decode("utf-8-sig")
+        assert r.status == 200 and "IUSF27-A-" not in body and "Mariam Adel" not in body, extra
+    # ... the joint project with Engineering is not
+    await conf.goto(f"{BASE}/en/admin/projects")
+    assert await conf.locator("tbody tr").count() == 1
+    await shot(conf, "40-admin-faculty-scope-en")
+    r = await conf.request.get(f"{BASE}/api/admin/export?type=project&format=csv&locale=en")
+    assert "IUSF27-P-" in (await r.body()).decode("utf-8-sig")
+    await conf.goto(f"{BASE}/en/admin/users")
+    await expect(conf.locator("main [role=alert]")).to_contain_text("permission")
+    await conf.goto(f"{BASE}/ar/admin/projects")
+    await shot(conf, "40-admin-faculty-scope-ar")
+
+    # The Super Admin opens every faculty again: it works from the next request on.
+    await page.reload()
+    await row.get_by_role("button", name="Edit").click()
+    await form.get_by_role("button", name="Select all").click()
+    await form.locator("button:has-text('Save changes')").click()
+    count = "select count(*) from admin_user_faculties uf join admin_users a using (user_id) where a.email = 'conference@iusf.test'"
+    assert wait_sql(count, "8") == "8"
+    await conf.goto(f"{BASE}/en/admin/abstracts/{sub_id}")
+    await expect(conf.locator("main")).to_contain_text("Mariam Adel")
     await other.close()
     await page.close()
 
@@ -826,8 +997,8 @@ async def t_student_mode(ctx):
         await sp.wait_for_url("**/en/submit/abstract")
         await sp.evaluate("sessionStorage.clear()")
         await sp.reload()
-        await sp.get_by_label("Faculty of Engineering").check()
-        await sp.select_option("#f-theme_id", index=1)
+        await faculty_input(sp, "Faculty of Engineering").check()
+        await theme_boxes(sp).first.check()
         await sp.fill("#f-abstract", "A student account submission used to test linking submissions to accounts. " + words(30, "linked"))
         await fill_team(sp, "Account Linked Team (test)", [("ENG-9001", "Laila Student")])
         await sp.wait_for_timeout(2200)
@@ -849,14 +1020,21 @@ async def t_student_mode(ctx):
 
 
 # ----------------------------------------------------------------- responsive
-@test("Mobile (390px) and tablet (820px) layouts have no horizontal overflow")
+@test("Phone, tablet and laptop layouts (390–1280px) have no horizontal overflow")
 async def t_mobile(ctx):
-    for width, height, tag in ((390, 844, "mobile"), (820, 1180, "tablet")):
-        c = await ctx.browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=2 if tag == "mobile" else 1)
+    for width, height, tag in ((390, 844, "mobile"), (820, 1180, "tablet"), (1024, 768, "small-laptop"), (1280, 800, "laptop")):
+        c = await ctx.browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1.5 if tag == "mobile" else 1)  # 2 would make the longest screenshots too tall for Chrome
         page = await c.new_page()
         for path in ("/en", "/ar", "/en/faculties/computers-it", "/ar/submit/project", "/en/submit/abstract"):
             await page.goto(BASE + path)
             await page.wait_for_load_state("networkidle")
+            if "/submit/" in path:  # with the theme checkboxes of one or all faculties open
+                boxes = page.locator("input[name=faculty], input[name=faculties]")
+                for i in range(await boxes.count()):
+                    await boxes.nth(i).check()
+                assert await theme_boxes(page).count() >= 4
+                if path == "/ar/submit/project" and tag == "mobile":
+                    await page.screenshot(path=str(SHOTS / "12-project-form-ar-mobile.png"), full_page=True)
             overflow = await page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
             assert overflow <= 1, (tag, path, overflow)
         if tag == "mobile":

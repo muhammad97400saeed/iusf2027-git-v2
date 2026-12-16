@@ -57,13 +57,23 @@ export const FACULTY = {
   cs: "f0000000-0000-4000-8000-000000000001",
   eng: "f0000000-0000-4000-8000-000000000002",
   pt: "f0000000-0000-4000-8000-000000000003",
+  dentistry: "f0000000-0000-4000-8000-000000000004",
   pharmacy: "f0000000-0000-4000-8000-000000000005",
+  nursing: "f0000000-0000-4000-8000-000000000006",
   business: "f0000000-0000-4000-8000-000000000007",
+  arts: "f0000000-0000-4000-8000-000000000008",
 };
 export const THEME = {
   cs1: "a1000000-0000-4000-8000-000000000001",
+  cs2: "a1000000-0000-4000-8000-000000000002",
   eng1: "a2000000-0000-4000-8000-000000000001",
+  eng2: "a2000000-0000-4000-8000-000000000002",
+  pt1: "a3000000-0000-4000-8000-000000000001",
   pharmacy2: "a5000000-0000-4000-8000-000000000002",
+  nursing4: "a6000000-0000-4000-8000-000000000004",
+  business3: "a7000000-0000-4000-8000-000000000003",
+  arts6: "a8000000-0000-4000-8000-000000000006",
+  /** Conference-wide: shown on the homepage, not selectable. */
   conf1: "c0000000-0000-4000-8000-000000000001",
 };
 
@@ -75,7 +85,7 @@ export function abstractPayload(overrides: Record<string, unknown> = {}) {
     locale: "en",
     group_name: `Team ${randomUUID().slice(0, 8)}`,
     faculty_id: FACULTY.cs,
-    theme_id: THEME.cs1,
+    theme_ids: [THEME.cs1],
     abstract: words(120),
     supervisor_name: "Dr. Supervisor",
     whatsapp: "+20 100 123 4567",
@@ -93,7 +103,7 @@ export function projectPayload(overrides: Record<string, unknown> = {}) {
     locale: "ar",
     group_name: `Project ${randomUUID().slice(0, 8)}`,
     faculty_ids: [FACULTY.cs, FACULTY.eng],
-    theme_id: THEME.eng1,
+    theme_ids: [THEME.eng1],
     title: "Smart campus energy monitor",
     description: words(80),
     video_url: "https://youtu.be/dQw4w9WgXcQ",

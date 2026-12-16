@@ -77,6 +77,7 @@ beforeAll(async () => {
        ($1, 'super_admin@test.local', 'super_admin'), ($2, 'editor@test.local', 'conference_admin'), ($3, 'reviewer@test.local', 'reviewer')`,
     [users.superAdmin, users.editor, users.reviewer],
   );
+  await admin.query("insert into public.admin_user_faculties (user_id, faculty_id) values ($1, $2)", [users.editor, FACULTY.cs]);
 }, 60_000);
 
 afterAll(async () => {
@@ -123,7 +124,7 @@ describe("Prisma and the SQL migrations describe the same database", () => {
     for (const row of rows) (database[row.table] ??= []).push(row.column);
     for (const columns of Object.values(database)) columns.sort();
 
-    expect(Object.keys(database).length).toBe(18);
+    expect(Object.keys(database).length).toBe(21);
     expect(prisma).toEqual(database);
   });
 
@@ -146,19 +147,33 @@ describe("Prisma and the SQL migrations describe the same database", () => {
 describe("prisma/seed.ts", () => {
   it("fills a new database with the initial content", async () => {
     expect(await count("faculties")).toBe(8);
-    expect(await count("themes")).toBe(27);
+    expect(await count("themes")).toBe(44);
     expect(await count("committee_members")).toBe(6);
-    expect(await count("content_blocks")).toBe(10);
+    expect(await count("content_blocks")).toBe(9);
     expect(await getSettings()).toMatchObject({
       conference_name_ar: "منتدى جامعة الابتكار الطلابي",
-      start_date: "2027-04-19",
+      start_date: "2027-04-20",
       end_date: "2027-04-20",
-      abstract_deadline: "2027-02-01T21:59:59.000Z", // 23:59:59 in Cairo
+      abstract_deadline: "2027-03-20T21:59:59.000Z", // 23:59:59 in Cairo
+      project_deadline: null, // the same deadline for both forms
       logo_url: expect.stringMatching(/^https:\/\/iu\.edu\.eg\//),
     });
     const { rows } = await admin.query("select abstract_deadline from public.site_settings");
-    expect(rows[0].abstract_deadline).toEqual(new Date("2027-02-01T21:59:59Z"));
-    expect((await getThemes()).find((t) => t.id === THEME.cs1)?.areas_en).toEqual([
+    expect(rows[0].abstract_deadline).toEqual(new Date("2027-03-20T21:59:59Z"));
+    const themes = await getThemes();
+    const perFaculty = (await getFaculties()).map((f) => [f.slug, themes.filter((t) => t.faculty_id === f.id).length]);
+    expect(Object.fromEntries(perFaculty)).toEqual({
+      "computers-it": 6,
+      engineering: 5,
+      "physical-therapy": 5,
+      dentistry: 5,
+      pharmacy: 4,
+      nursing: 4,
+      "business-economics": 5,
+      arts: 6,
+    });
+    expect(new Set(themes.map((t) => t.title_ar)).size).toBe(themes.length);
+    expect(themes.find((t) => t.id === THEME.cs1)?.areas_en).toEqual([
       "Artificial intelligence",
       "Machine learning",
       "Data science",
@@ -170,7 +185,7 @@ describe("prisma/seed.ts", () => {
     await admin.query("update public.faculties set name_en = 'Edited name' where id = $1", [FACULTY.cs]);
     expect(seed()).toContain("settings 0, faculties 0, themes 0, committee members 0, texts 0");
     expect((await getFaculties()).find((f) => f.id === FACULTY.cs)?.name_en).toBe("Edited name");
-    expect(await count("themes")).toBe(27);
+    expect(await count("themes")).toBe(44);
   });
 });
 
@@ -190,7 +205,7 @@ describe("role-scoped clients", () => {
     await admin.query("update public.faculties set is_published = false where id = $1", [FACULTY.eng]);
     expect((await getFaculties()).map((f) => f.id)).not.toContain(FACULTY.eng);
     const themes = (await getThemes()).map((t) => t.id);
-    expect(themes).toHaveLength(27 - 1 - 5); // the theme, and the five of the hidden faculty
+    expect(themes).toHaveLength(44 - 1 - 5); // the theme, and the five of the hidden faculty
     expect(themes).not.toContain(THEME.cs1);
 
     // A relation is limited the same way; an editor sees everything.
@@ -240,6 +255,27 @@ describe("role-scoped clients", () => {
     expect((await failure(save(dbAsUser(users.editor), "super_admin"))).code).toBe("42501");
     expect((await save(dbAsUser(users.superAdmin), "reviewer")).role).toBe("reviewer");
     expect((await save(dbAsUser(users.superAdmin), "read_only")).role).toBe("read_only");
+
+    // The faculties of an admin are written by admin_save_user only.
+    const grant = { user_id: users.reviewer, faculty_id: FACULTY.cs };
+    for (const db of [dbAsUser(users.reviewer), dbAsUser(users.editor), dbAsUser(users.superAdmin)]) {
+      expect((await failure(db.adminUserFaculty.createMany({ data: grant }))).code).toBe("42501");
+    }
+    expect(await dbAsUser(users.editor).adminUserFaculty.count()).toBe(1); // their own
+    expect(await dbAsUser(users.reviewer).adminUserFaculty.count()).toBe(0);
+    const isNew = await callFunction(dbAsUser(users.superAdmin), "admin_save_user", {
+      p_user: invited,
+      p_email: "invited@test.local",
+      p_full_name: "Invited Person",
+      p_role: "read_only",
+      p_is_active: true,
+      p_assigned_faculty: FACULTY.arts,
+      p_allowed_faculties: [FACULTY.nursing, FACULTY.arts],
+    });
+    expect(isNew).toBe(false);
+    const row2 = await dbAsUser(users.superAdmin).adminUser.findUnique({ where: { user_id: invited }, include: { allowed_faculties: true } });
+    expect(row2).toMatchObject({ full_name: "Invited Person", assigned_faculty_id: FACULTY.arts });
+    expect(row2?.allowed_faculties.map((f) => f.faculty_id).sort()).toEqual([FACULTY.nursing, FACULTY.arts]);
   });
 });
 

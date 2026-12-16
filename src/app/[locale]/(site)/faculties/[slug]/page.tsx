@@ -6,8 +6,7 @@ import { FacultyIcon } from "@/components/ui/FacultyIcon";
 import { RichText } from "@/components/ui/RichText";
 import { format, isLocale, pick } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n";
-import { getContent, getFaculties, getFacultyBySlug, getSettings, getThemes, themesFor } from "@/lib/data/public";
-import { contentText } from "@/lib/content";
+import { getFaculties, getFacultyBySlug, getThemes, themesFor } from "@/lib/data/public";
 
 type Params = Promise<{ locale: string; slug: string }>;
 
@@ -23,17 +22,10 @@ export default async function FacultyPage({ params }: { params: Params }) {
   const { locale, slug } = await params;
   if (!isLocale(locale)) notFound();
   const t = getDictionary(locale);
-  const [faculty, faculties, themes, content, settings] = await Promise.all([
-    getFacultyBySlug(slug),
-    getFaculties(),
-    getThemes(),
-    getContent(),
-    getSettings(),
-  ]);
+  const [faculty, faculties, themes] = await Promise.all([getFacultyBySlug(slug), getFaculties(), getThemes()]);
   if (!faculty) notFound();
 
   const facultyThemes = themesFor(themes, faculty.id);
-  const conferenceThemes = themesFor(themes, null);
   const description = pick(faculty, "description", locale);
   const participation = pick(faculty, "participation", locale);
   const dean = locale === "ar" ? faculty.dean_name_ar : faculty.dean_name_en;
@@ -76,13 +68,11 @@ export default async function FacultyPage({ params }: { params: Params }) {
                 <h1 id="faculty-title" className="text-[clamp(1.9rem,4.5vw,3rem)] font-semibold leading-tight tracking-tight">
                   {pick(faculty, "name", locale)}
                 </h1>
-                <p className="mt-2 text-md text-brand-200">
-                  {facultyThemes.length === 0
-                    ? t.home.themesComingSoon
-                    : facultyThemes.length === 1
-                      ? t.home.themeCountOne
-                      : format(t.home.themeCount, { n: facultyThemes.length })}
-                </p>
+                {facultyThemes.length > 0 && (
+                  <p className="mt-2 text-md text-brand-200">
+                    {facultyThemes.length === 1 ? t.home.themeCountOne : format(t.home.themeCount, { n: facultyThemes.length })}
+                  </p>
+                )}
               </div>
             </div>
             <div className="flex flex-wrap gap-3">
@@ -114,55 +104,39 @@ export default async function FacultyPage({ params }: { params: Params }) {
 
         {/* Themes */}
         <div className="lg:col-span-8">
-          <h2 className="text-2xl font-semibold text-brand-900">
-            {facultyThemes.length ? t.faculty.themesHeading : t.faculty.noThemesHeading}
-          </h2>
-
-          {facultyThemes.length > 0 ? (
-            <ol className="mt-8 space-y-4">
-              {facultyThemes.map((theme, i) => {
-                const areas = locale === "ar" ? theme.areas_ar : theme.areas_en;
-                const desc = pick(theme, "description", locale);
-                return (
-                  <li key={theme.id} className="card p-6 md:p-7">
-                    <p className="text-sm font-medium text-accent-700">{format(t.faculty.themeLabel, { n: i + 1 })}</p>
-                    <h3 className="mt-2 text-lg font-semibold leading-snug text-brand-900">{pick(theme, "title", locale)}</h3>
-                    {desc && <p className="mt-3 max-w-[70ch] text-base text-muted">{desc}</p>}
-                    {areas.length > 0 && (
-                      <div className="mt-4">
-                        <p className="sr-only">{t.faculty.areasLabel}</p>
-                        <ul className="flex flex-wrap gap-2">
-                          {areas.map((a) => (
-                            <li key={a} className="rounded-md bg-brand-50 px-2.5 py-1 text-sm text-brand-800">
-                              {a}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          ) : (
-            <div className="mt-6">
-              <RichText text={contentText(content, "faculty.no_themes", locale, settings)} className="prose-body text-muted" />
-              <h3 className="mt-10 text-md font-semibold text-brand-900">{t.faculty.conferenceThemesFallback}</h3>
-              <ol className="mt-4 space-y-3">
-                {conferenceThemes.map((theme, i) => (
-                  <li key={theme.id} className="card flex gap-4 p-5">
-                    <span className="text-xl font-light text-accent-500 ltr-isolate" aria-hidden="true">
-                      {String(i + 1).padStart(2, "0")}
-                    </span>
-                    <span className="font-medium text-brand-900">{pick(theme, "title", locale)}</span>
-                  </li>
-                ))}
+          {facultyThemes.length > 0 && (
+            <>
+              <h2 className="text-2xl font-semibold text-brand-900">{t.faculty.themesHeading}</h2>
+              <ol className="mb-14 mt-8 space-y-4">
+                {facultyThemes.map((theme, i) => {
+                  const areas = locale === "ar" ? theme.areas_ar : theme.areas_en;
+                  const desc = pick(theme, "description", locale);
+                  return (
+                    <li key={theme.id} className="card p-6 md:p-7">
+                      <p className="text-sm font-medium text-accent-700">{format(t.faculty.themeLabel, { n: i + 1 })}</p>
+                      <h3 className="mt-2 text-lg font-semibold leading-snug text-brand-900">{pick(theme, "title", locale)}</h3>
+                      {desc && <p className="mt-3 max-w-[70ch] text-base text-muted">{desc}</p>}
+                      {areas.length > 0 && (
+                        <div className="mt-4">
+                          <p className="sr-only">{t.faculty.areasLabel}</p>
+                          <ul className="flex flex-wrap gap-2">
+                            {areas.map((a) => (
+                              <li key={a} className="rounded-md bg-brand-50 px-2.5 py-1 text-sm text-brand-800">
+                                {a}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ol>
-            </div>
+            </>
           )}
 
           {participation && (
-            <section className="mt-14 rounded-lg bg-brand-50 p-6 md:p-8" aria-labelledby="participation-title">
+            <section className="mb-14 rounded-lg bg-brand-50 p-6 md:p-8" aria-labelledby="participation-title">
               <h2 id="participation-title" className="text-xl font-semibold text-brand-900">
                 {t.faculty.participationHeading}
               </h2>
@@ -170,7 +144,7 @@ export default async function FacultyPage({ params }: { params: Params }) {
             </section>
           )}
 
-          <section className="mt-14 border-t border-line pt-10" aria-labelledby="take-part-title">
+          <section className="border-t border-line pt-10" aria-labelledby="take-part-title">
             <h2 id="take-part-title" className="text-xl font-semibold text-brand-900">{t.faculty.submitHeading}</h2>
             <p className="mt-2 max-w-[60ch] text-muted">{t.faculty.submitText}</p>
             <div className="mt-6 flex flex-wrap gap-3">

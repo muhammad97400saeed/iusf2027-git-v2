@@ -54,6 +54,14 @@ for (const u of Object.values(TEST_USERS)) {
        on conflict (user_id) do update set role = excluded.role, is_active = true`,
       [rows[0].id, u.email, u.name, u.role],
     );
+    // Every faculty; the "access by faculty" scenario narrows this in the browser.
+    if (u.role !== "super_admin") {
+      await client.query(
+        `insert into public.admin_user_faculties (user_id, faculty_id) select $1, id from public.faculties
+         on conflict (user_id, faculty_id) do nothing`,
+        [rows[0].id],
+      );
+    }
   }
 }
 // The test sandbox has no access to iu.edu.eg, so the official logo URLs are

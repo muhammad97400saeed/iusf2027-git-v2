@@ -22,6 +22,8 @@ export async function SubmissionDetailView({ type, id, locale }: { type: Submiss
     has("submissions.assign") ? getReviewerOptions(db) : [],
   ]);
   if (!s) notFound();
+  // Only reviewers who may see submissions of one of these faculties can be assigned.
+  const reviewers = reviewerOptions.filter((r) => s.faculties.some((f) => r.faculty_ids.includes(f.id)));
   const mine = s.reviews.find((r) => r.reviewer_id === admin?.user_id) ?? null;
   const canEvaluate = has("submissions.review") && s.assigned_to_me;
   const others = s.reviews.filter((r) => r.reviewer_id !== admin?.user_id);
@@ -77,8 +79,19 @@ export async function SubmissionDetailView({ type, id, locale }: { type: Submiss
                 </dd>
               </div>
               <div>
-                <dt className="text-muted">{d.theme}{s.theme.is_conference ? ` (${d.conferenceTheme})` : ""}</dt>
-                <dd className="mt-1 font-medium">{pick(s.theme, "title", locale)}</dd>
+                <dt className="text-muted">{d.themes}</dt>
+                <dd className="mt-1 font-medium">
+                  <ul className="space-y-2">
+                    {s.themes.map((th) => (
+                      <li key={th.id}>
+                        {pick(th, "title", locale)}
+                        {(th.is_conference || s.faculties.length > 1) && (
+                          <span className="block text-xs font-normal text-muted">{th.is_conference ? d.conferenceTheme : pick(th, "faculty", locale)}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </dd>
               </div>
               {type === "project" && (
                 <>
@@ -196,7 +209,7 @@ export async function SubmissionDetailView({ type, id, locale }: { type: Submiss
                   type={type}
                   id={s.id}
                   assigned={s.assignments}
-                  options={reviewerOptions}
+                  options={reviewers}
                   locale={locale}
                   t={d}
                   s={t.admin.submissions}

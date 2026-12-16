@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { LogOut } from "lucide-react";
-import { format, isLocale } from "@/lib/i18n/config";
+import { format, isLocale, pick } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n";
 import { requireAdminPage } from "@/lib/auth/admin";
 import { PageHeader } from "@/components/admin/AdminShell";
@@ -43,6 +43,18 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
             <div>
               <dt className="text-muted">{t.account.lastSignIn}</dt>
               <dd className="mt-1 font-medium">{admin.last_sign_in_at ? formatDateTime(admin.last_sign_in_at, locale) : dict.common.never}</dd>
+            </div>
+            <div>
+              <dt className="text-muted">{t.users.assignedFaculty}</dt>
+              <dd className="mt-1 font-medium">{admin.assigned_faculty ? pick(admin.assigned_faculty, "name", locale) : t.users.noAssignedFaculty}</dd>
+            </div>
+            <div>
+              <dt className="text-muted">{t.users.allowedFaculties}</dt>
+              <dd className="mt-1 font-medium">
+                {admin.role === "super_admin"
+                  ? t.users.allowedAll
+                  : admin.allowed_faculties.map((f) => pick(f, "name", locale)).join(locale === "ar" ? "، " : ", ") || t.users.allowedNone}
+              </dd>
             </div>
           </dl>
           <h3 className="mb-2 mt-6 text-sm font-semibold text-brand-900">{t.account.permissions}</h3>

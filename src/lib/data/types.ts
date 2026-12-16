@@ -113,6 +113,18 @@ export interface Theme {
   source_ref: string | null;
 }
 
+/** A theme of a submission, as the submission functions of the database return it. */
+export interface SubmissionTheme {
+  id: string;
+  title_en: string;
+  title_ar: string;
+  /** True only for older submissions: conference themes can no longer be chosen. */
+  is_conference: boolean;
+  faculty_id: string | null;
+  faculty_en: string | null;
+  faculty_ar: string | null;
+}
+
 export interface SocialLink {
   platform: string;
   url: string;
@@ -210,9 +222,9 @@ export const FALLBACK_SETTINGS: SiteSettings = {
   university_name_ar: "جامعة الابتكار",
   university_url: "https://iu.edu.eg",
   academic_year: "2026/2027",
-  start_date: "2027-04-19",
+  start_date: "2027-04-20",
   end_date: "2027-04-20",
-  abstract_deadline: "2027-02-01T21:59:59Z",
+  abstract_deadline: "2027-03-20T21:59:59Z",
   project_deadline: null,
   submissions_open: true,
   abstract_word_limit: 250,

@@ -45,6 +45,11 @@ beforeAll(async () => {
        ($5, 'readOnly@test.local', 'read_only', true)`,
     [users.superAdmin, users.editor, users.reviewer, users.inactive, users.readOnly],
   );
+  // These may see every faculty; "access by faculty" below tests the limits.
+  await db.query(
+    "insert into public.admin_user_faculties (user_id, faculty_id) select u, f.id from unnest($1::uuid[]) as u, public.faculties f",
+    [[users.editor, users.reviewer, users.readOnly, users.inactive]],
+  );
 });
 
 afterAll(async () => {
@@ -94,7 +99,7 @@ describe("public (anon) access", () => {
       content: (await q("select count(*)::int n from public.content_blocks")).rows[0].n,
     }));
     expect(r.faculties).toBe(8);
-    expect(r.themes).toBe(27);
+    expect(r.themes).toBe(44);
     expect(r.settings).toBe("IUSF 2027");
     expect(r.content).toBeGreaterThan(5);
   });
@@ -125,6 +130,9 @@ describe("public (anon) access", () => {
     "abstract_submissions",
     "project_submissions",
     "project_faculties",
+    "abstract_themes",
+    "project_themes",
+    "admin_user_faculties",
     "submission_status_history",
     "submission_assignments",
     "submission_reviews",
@@ -201,9 +209,31 @@ describe("submit_abstract", () => {
     expect(history.rows).toEqual([{ to_status: "submitted" }]);
   });
 
-  it("accepts an official conference theme for any faculty", async () => {
-    const r = await submit("submit_abstract", abstractPayload({ faculty_id: FACULTY.pt, theme_id: THEME.conf1 }));
+  it("stores every chosen theme, the first in display order as the main one", async () => {
+    const r = await submit("submit_abstract", abstractPayload({ theme_ids: [THEME.cs2, THEME.cs1] }));
     expect(r.ok).toBe(true);
+    const { rows } = await db.query(
+      `select a.theme_id, array(select x.theme_id::text from public.abstract_themes x where x.abstract_id = a.id order by 1) as themes
+         from public.abstract_submissions a where a.id = $1`,
+      [r.id],
+    );
+    expect(rows).toEqual([{ theme_id: THEME.cs1, themes: [THEME.cs1, THEME.cs2] }]);
+  });
+
+  it.each([
+    ["physical therapy", FACULTY.pt, THEME.pt1],
+    ["nursing", FACULTY.nursing, THEME.nursing4],
+    ["arts", FACULTY.arts, THEME.arts6],
+  ])("accepts the new themes of %s", async (_label, faculty_id, theme) => {
+    expect((await submit("submit_abstract", abstractPayload({ faculty_id, theme_ids: [theme] }))).ok).toBe(true);
+  });
+
+  it("still accepts the single theme_id of a page opened before the update", async () => {
+    const r = await submit("submit_abstract", abstractPayload({ theme_ids: undefined, theme_id: THEME.cs2 }));
+    expect(r.ok).toBe(true);
+    const { rows } = await db.query("select theme_id from public.abstract_themes where abstract_id = $1", [r.id]);
+    expect(rows).toEqual([{ theme_id: THEME.cs2 }]);
+    expect(await submit("submit_abstract", abstractPayload({ theme_ids: undefined, theme_id: THEME.eng1 }))).toMatchObject({ field: "theme_id", code: "invalid_theme" });
   });
 
   it("is idempotent for the same form session", async () => {
@@ -221,8 +251,16 @@ describe("submit_abstract", () => {
   });
 
   it.each<[string, Record<string, unknown>, string, string]>([
-    ["theme from another faculty", { theme_id: THEME.eng1 }, "theme_id", "invalid_theme"],
-    ["missing theme", { theme_id: "" }, "theme_id", "required"],
+    ["a theme of another faculty", { theme_ids: [THEME.eng1] }, "theme_ids", "invalid_theme"],
+    ["a theme of another faculty among valid ones", { theme_ids: [THEME.cs1, THEME.eng1] }, "theme_ids", "invalid_theme"],
+    ["themes kept after changing the faculty", { faculty_id: FACULTY.pt }, "theme_ids", "invalid_theme"],
+    ["a conference theme", { theme_ids: [THEME.conf1] }, "theme_ids", "invalid_theme"],
+    ["an unknown theme", { theme_ids: [randomUUID()] }, "theme_ids", "invalid_theme"],
+    ["something that is no theme id", { theme_ids: ["'; drop table themes; --"] }, "theme_ids", "invalid_theme"],
+    ["the same theme twice", { theme_ids: [THEME.cs1, THEME.cs1] }, "theme_ids", "invalid_theme"],
+    ["no theme", { theme_ids: [] }, "theme_ids", "required"],
+    ["themes that are no list", { theme_ids: THEME.cs1 }, "theme_ids", "required"],
+    ["no theme field at all", { theme_ids: undefined }, "theme_id", "required"],
     ["unknown faculty", { faculty_id: randomUUID() }, "faculty_id", "invalid_faculty"],
     ["abstract over the word limit", { abstract: words(251) }, "abstract", "word_limit"],
     ["abstract too short", { abstract: words(9) }, "abstract", "too_short"],
@@ -283,7 +321,7 @@ describe("submit_abstract", () => {
     expect(await submit("submit_abstract", abstractPayload())).toMatchObject({ ok: false, code: "too_many" });
     await db.query("update public.site_settings set max_team_members = null, min_team_members = 3");
     expect(await submit("submit_abstract", abstractPayload())).toMatchObject({ ok: false, code: "too_few" });
-    await db.query("update public.site_settings set min_team_members = 1, abstract_deadline = '2027-02-01 23:59:59+02'");
+    await db.query("update public.site_settings set min_team_members = 1, abstract_deadline = '2027-03-20 23:59:59+02'");
   });
 
   it("matches the JavaScript word counter", async () => {
@@ -312,10 +350,24 @@ describe("submit_project", () => {
     expect(row.rows[0].faculties.sort()).toEqual([FACULTY.cs, FACULTY.eng].sort());
   });
 
+  it("stores themes of several faculties, and accepts a single faculty", async () => {
+    const themes = [THEME.cs1, THEME.cs2, THEME.eng1, THEME.eng2];
+    const r = await submit("submit_project", projectPayload({ theme_ids: themes }));
+    expect(r.ok).toBe(true);
+    const { rows } = await db.query("select theme_id from public.project_themes where project_id = $1 order by theme_id", [r.id]);
+    expect(rows.map((x) => x.theme_id)).toEqual(themes);
+    expect((await submit("submit_project", projectPayload({ faculty_ids: [FACULTY.cs], theme_ids: [THEME.cs1] }))).ok).toBe(true);
+  });
+
   it.each<[string, Record<string, unknown>, string, string]>([
     ["no faculties", { faculty_ids: [] }, "faculty_ids", "required"],
     ["repeated faculty", { faculty_ids: [FACULTY.cs, FACULTY.cs] }, "faculty_ids", "invalid_faculty"],
-    ["theme outside the selected faculties", { theme_id: THEME.pharmacy2 }, "theme_id", "invalid_theme"],
+    ["an unknown faculty", { faculty_ids: [FACULTY.cs, randomUUID()] }, "faculty_ids", "invalid_faculty"],
+    ["a theme outside the selected faculties", { theme_ids: [THEME.pharmacy2] }, "theme_ids", "invalid_theme"],
+    ["a theme of a faculty that was taken away", { faculty_ids: [FACULTY.cs], theme_ids: [THEME.cs1, THEME.eng1] }, "theme_ids", "invalid_theme"],
+    ["a conference theme", { theme_ids: [THEME.eng1, THEME.conf1] }, "theme_ids", "invalid_theme"],
+    ["the same theme twice", { theme_ids: [THEME.eng1, THEME.eng1] }, "theme_ids", "invalid_theme"],
+    ["no theme", { theme_ids: [] }, "theme_ids", "required"],
     ["invalid GitHub URL", { github_url: "https://gitlab.com/a/b" }, "github_url", "invalid_github"],
     ["invalid video URL", { video_url: "ftp://video" }, "video_url", "invalid_url"],
     ["missing title", { title: "  " }, "title", "required"],
@@ -379,6 +431,37 @@ describe("database integrity constraints (defence in depth)", () => {
       }),
       /does not belong/,
     );
+  });
+
+  it("rejects theme rows that do not fit, written directly", async () => {
+    const abs = await submit("submit_abstract", abstractPayload());
+    const proj = await submit("submit_project", projectPayload({ theme_ids: [THEME.cs1, THEME.eng1] }));
+    const direct = (sql: string, params: unknown[]) => asRole(db, "service_role", null, (q) => q(sql, params));
+    const addToAbstract = "insert into public.abstract_themes (abstract_id, theme_id) values ($1, $2)";
+    await expectPgError(direct(addToAbstract, [abs.id, THEME.eng1]), /does not belong to its faculty/);
+    await expectPgError(direct(addToAbstract, [abs.id, THEME.cs1]), "23505");
+    await expectPgError(direct(addToAbstract, [abs.id, randomUUID()]), "23503");
+    await expectPgError(direct("delete from public.abstract_themes where abstract_id = $1", [abs.id]), /at least one theme/);
+    await expectPgError(direct("delete from public.project_themes where project_id = $1", [proj.id]), /at least one theme/);
+    await expectPgError(direct("insert into public.project_themes (project_id, theme_id) values ($1, $2)", [proj.id, THEME.pt1]), /must belong to one of its faculties/);
+    await expectPgError(direct("delete from public.project_faculties where project_id = $1 and faculty_id = $2", [proj.id, FACULTY.cs]), /must belong to one of its faculties/);
+    await expectPgError(direct("delete from public.themes where id = $1", [THEME.cs1]), "23503");
+    await expectPgError(direct("update public.themes set faculty_id = $2 where id = $1", [THEME.cs1, FACULTY.eng]), /cannot move to another faculty/);
+  });
+
+  it("keeps submissions from before the update that have a conference theme", async () => {
+    const s = await submit("submit_abstract", abstractPayload({ faculty_id: FACULTY.pt, theme_ids: [THEME.pt1] }));
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica"); // as stored by the earlier version, without today's checks
+    await db.query("update public.abstract_submissions set theme_id = $2 where id = $1", [s.id, THEME.conf1]);
+    await db.query("update public.abstract_themes set theme_id = $2 where abstract_id = $1", [s.id, THEME.conf1]);
+    await db.query("commit");
+    await adminCall(users.editor, "select public.admin_set_status('abstract', array[$1]::uuid[], 'under_review') r", [s.id], true);
+    const detail = await adminCall(users.editor, "select public.admin_get_submission('abstract', $1) r", [s.id]);
+    expect(detail).toMatchObject({ status: "under_review", themes: [{ id: THEME.conf1, is_conference: true, faculty_id: null }] });
+    const reports = await adminCall(users.editor, "select public.admin_reports() r");
+    expect(reports.themes.find((t: any) => t.theme_id === THEME.conf1).abstracts).toBe(1);
+    await adminCall(users.superAdmin, "select public.admin_delete_submission('abstract', $1) r", [s.id], true);
   });
 });
 
@@ -484,17 +567,30 @@ describe("roles and permissions", () => {
     expect(custom).toBe(false); // custom roles can never pose as system roles
   });
 
-  it("a super admin manages admin users but cannot remove the last super admin", async () => {
+  it("a super admin manages other admins, never their own access", async () => {
+    for (const change of ["role = 'conference_admin'", "is_active = false", `assigned_faculty_id = '${FACULTY.cs}'`]) {
+      await expectPgError(
+        asRole(db, "authenticated", users.superAdmin, (q) => q(`update public.admin_users set ${change} where user_id = $1`, [users.superAdmin])),
+        /own access/,
+      );
+    }
     await expectPgError(
-      asRole(db, "authenticated", users.superAdmin, (q) =>
-        q("update public.admin_users set role = 'conference_admin' where user_id = $1", [users.superAdmin])),
-      /last active super_admin/,
+      asRole(db, "authenticated", users.superAdmin, (q) => q("delete from public.admin_users where user_id = $1", [users.superAdmin])),
+      /own access/,
     );
     const role = await asRole(db, "authenticated", users.superAdmin, async (q) => {
       await q("insert into public.admin_users (user_id, email, role) values ($1, 'secondSuper@test.local', 'super_admin')", [users.secondSuper]);
-      return (await q("update public.admin_users set role = 'conference_admin' where user_id = $1 returning role", [users.superAdmin])).rows[0].role;
+      await q("update public.admin_users set full_name = 'New name' where user_id = $1", [users.superAdmin]); // the name gives no access
+      return (await q("update public.admin_users set role = 'conference_admin' where user_id = $1 returning role", [users.secondSuper])).rows[0].role;
     });
     expect(role).toBe("conference_admin");
+  });
+
+  it("the last super admin cannot be removed, also not from outside the website", async () => {
+    await expectPgError(
+      asRole(db, "service_role", null, (q) => q("update public.admin_users set role = 'conference_admin' where user_id = $1", [users.superAdmin])),
+      /last active super_admin/,
+    );
   });
 
   it("only content managers can upload to the public media bucket", async () => {
@@ -626,19 +722,20 @@ describe("review workflow: assignments, evaluations, decisions", () => {
     const leaderName = `Unique Leader ${randomUUID().slice(0, 6)}`;
     const sub = await submit("submit_abstract", abstractPayload({
       faculty_id: FACULTY.business,
-      theme_id: "a7000000-0000-4000-8000-000000000003",
+      theme_ids: [THEME.business3],
       members: [
         { student_id: "BUS-001", full_name: leaderName, is_leader: true },
         { student_id: "BUS-002", full_name: "Member Two", is_leader: false },
       ],
     }));
-    const proj = await submit("submit_project", projectPayload({ faculty_ids: [FACULTY.business, FACULTY.cs], theme_id: THEME.conf1 }));
+    const proj = await submit("submit_project", projectPayload({ faculty_ids: [FACULTY.business, FACULTY.cs], theme_ids: [THEME.business3, THEME.cs2] }));
     const r = await asRole(db, "authenticated", users.editor, async (q) => ({
       byFaculty: (await q("select public.admin_list_submissions('abstract', null, $1) r", [FACULTY.business])).rows[0].r,
       bySearch: (await q("select public.admin_list_submissions('abstract', $1, null, null, null, 'newest', 25, 0, true) r", [leaderName.toLowerCase()])).rows[0].r,
       byId: (await q("select public.admin_list_submissions('abstract', 'bus-001') r")).rows[0].r,
       unassigned: (await q("select public.admin_list_submissions('abstract', null, null, null, null, 'newest', 100, 0, false, 'unassigned') r")).rows[0].r,
       projects: (await q("select public.admin_list_submissions('project', null, $1) r", [FACULTY.business])).rows[0].r,
+      byTheme: (await q("select public.admin_list_submissions('project', null, null, $1) r", [THEME.business3])).rows[0].r, // not its first theme
       detail: (await q("select public.admin_get_submission('project', $1) r", [proj.id])).rows[0].r,
     }));
     expect(r.byFaculty.rows.every((x: any) => x.faculties[0].id === FACULTY.business)).toBe(true);
@@ -648,8 +745,203 @@ describe("review workflow: assignments, evaluations, decisions", () => {
     expect(r.byId.rows.some((x: any) => x.reference_code === sub.reference_code)).toBe(true);
     expect(r.unassigned.rows.some((x: any) => x.reference_code === sub.reference_code)).toBe(true);
     expect(r.projects.rows.some((x: any) => x.reference_code === proj.reference_code)).toBe(true);
+    expect(r.byTheme.rows.some((x: any) => x.reference_code === proj.reference_code)).toBe(true);
+    expect(r.detail.themes.map((x: any) => [x.id, x.faculty_id])).toEqual([[THEME.cs2, FACULTY.cs], [THEME.business3, FACULTY.business]]);
     expect(r.detail.faculties).toHaveLength(2);
     expect(r.detail.history[0].to_status).toBe("submitted");
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("access by faculty", () => {
+  const people = { cs: randomUUID(), nobody: randomUUID(), engReviewer: randomUUID(), target: randomUUID() };
+  const save = (caller: string, over: Record<string, unknown> = {}) => {
+    const a = { user: people.target, role: "conference_admin", active: true, assigned: null, allowed: [] as string[], ...over };
+    return adminCall(
+      caller,
+      "select public.admin_save_user($1, $2, 'Some Name', $3, $4, $5, $6::uuid[]) r",
+      [a.user, `${a.user}@test.local`, a.role, a.active, a.assigned, a.allowed],
+      true,
+    );
+  };
+  const ids = async (user: string, sql: string, params: unknown[] = []) => ((await adminCall(user, sql, params)).rows as any[]).map((r) => r.id);
+  let csOnly: any, engOnly: any, joint: any;
+
+  beforeAll(async () => {
+    for (const id of Object.values(people)) await db.query("insert into auth.users (id, email) values ($1, $2)", [id, `${id}@test.local`]);
+    // Belongs to Arts, may see Computers & IT: the two are independent.
+    expect(await save(users.superAdmin, { user: people.cs, assigned: FACULTY.arts, allowed: [FACULTY.cs] })).toBe(true);
+    await save(users.superAdmin, { user: people.nobody, assigned: FACULTY.cs, allowed: [] });
+    await save(users.superAdmin, { user: people.engReviewer, role: "reviewer", allowed: [FACULTY.eng] });
+    csOnly = await submit("submit_abstract", abstractPayload());
+    engOnly = await submit("submit_abstract", abstractPayload({ faculty_id: FACULTY.eng, theme_ids: [THEME.eng1] }));
+    joint = await submit("submit_project", projectPayload({ theme_ids: [THEME.cs1, THEME.eng1] }));
+  });
+
+  it("an admin sees only submissions of the allowed faculties, joint projects included", async () => {
+    const list = await adminCall(people.cs, "select public.admin_list_submissions('abstract', null, null, null, null, 'newest', 5000) r");
+    expect(list.total).toBe(list.rows.length);
+    expect(list.rows.every((r: any) => r.faculties[0].id === FACULTY.cs)).toBe(true);
+    expect(list.rows.some((r: any) => r.id === csOnly.id)).toBe(true);
+    expect(await ids(people.cs, "select public.admin_list_submissions('project', null, null, null, null, 'newest', 5000) r")).toContain(joint.id);
+    expect(await adminCall(people.cs, "select public.admin_get_submission('abstract', $1) r", [csOnly.id])).toMatchObject({ id: csOnly.id });
+
+    const me = await adminCall(people.cs, "select public.admin_my_permissions() r");
+    expect(me.assigned_faculty.id).toBe(FACULTY.arts);
+    expect(me.allowed_faculties.map((f: any) => f.id)).toEqual([FACULTY.cs]);
+    expect((await adminCall(users.superAdmin, "select public.admin_my_permissions() r")).allowed_faculties).toHaveLength(8);
+  });
+
+  it("parameters do not open other faculties: filter, theme, search, id", async () => {
+    expect(await ids(people.cs, "select public.admin_list_submissions('abstract', null, $1) r", [FACULTY.eng])).toEqual([]);
+    expect(await ids(people.cs, "select public.admin_list_submissions('abstract', null, null, $1) r", [THEME.eng1])).toEqual([]);
+    expect(await ids(people.cs, "select public.admin_list_submissions('abstract', $1) r", [engOnly.reference_code])).toEqual([]);
+    expect(await adminCall(people.cs, "select public.admin_get_submission('abstract', $1) r", [engOnly.id])).toBeNull();
+  });
+
+  it("an assigned faculty alone gives no access", async () => {
+    for (const type of ["abstract", "project"]) {
+      expect(await adminCall(people.nobody, `select public.admin_list_submissions('${type}') r`)).toMatchObject({ total: 0, rows: [] });
+    }
+    expect(await adminCall(people.nobody, "select public.admin_get_submission('abstract', $1) r", [csOnly.id])).toBeNull();
+    const stats = await adminCall(people.nobody, "select public.admin_dashboard_stats() r");
+    expect(stats).toMatchObject({ totals: { abstracts: 0, projects: 0, students: 0 }, by_faculty: [], recent: [] });
+  });
+
+  it("nothing can be changed outside the allowed faculties, also in a mixed selection", async () => {
+    for (const [sql, params] of [
+      ["select public.admin_set_status('abstract', array[$1]::uuid[], 'accepted')", [engOnly.id]],
+      ["select public.admin_set_status('abstract', $1::uuid[], 'accepted')", [[csOnly.id, engOnly.id]]],
+      ["select public.admin_set_notes('abstract', $1, 'x')", [engOnly.id]],
+      ["select public.admin_set_team_message('abstract', $1, 'x')", [engOnly.id]],
+      ["select public.admin_assign_reviewer('abstract', array[$1]::uuid[], $2)", [engOnly.id, people.engReviewer]],
+    ] as [string, unknown[]][]) {
+      await expectPgError(asRole(db, "authenticated", people.cs, (q) => q(sql, params)), "42501");
+    }
+    const { rows } = await db.query("select distinct status, admin_notes from public.abstract_submissions where id = any ($1)", [[csOnly.id, engOnly.id]]);
+    expect(rows).toEqual([{ status: "submitted", admin_notes: null }]);
+    expect(await adminCall(people.cs, "select public.admin_set_status('abstract', array[$1]::uuid[], 'under_review') r", [csOnly.id])).toBe(1);
+  });
+
+  it("deleting needs the faculty as well as the permission", async () => {
+    await db.query("insert into public.role_permissions (role_key, permission_key) values ('conference_admin', 'submissions.delete')");
+    try {
+      await expectPgError(asRole(db, "authenticated", people.cs, (q) => q("select public.admin_delete_submission('abstract', $1)", [engOnly.id])), "42501");
+      expect(await adminCall(people.cs, "select public.admin_delete_submission('abstract', $1) r", [csOnly.id])).toBe(true); // rolled back
+    } finally {
+      await db.query("delete from public.role_permissions where role_key = 'conference_admin' and permission_key = 'submissions.delete'");
+    }
+  });
+
+  it("exports, statistics and reports cover the allowed faculties only", async () => {
+    const exported = await adminCall(people.cs, "select public.admin_export_submissions('abstract') r");
+    expect(exported.rows.length).toBeGreaterThan(0);
+    expect(exported.rows.every((r: any) => r.faculties[0].id === FACULTY.cs)).toBe(true);
+    expect((await adminCall(people.cs, "select public.admin_export_submissions('abstract', null, $1) r", [FACULTY.eng])).rows).toEqual([]);
+
+    const stats = await adminCall(people.cs, "select public.admin_dashboard_stats() r");
+    expect(stats.totals.abstracts).toBe(exported.rows.length);
+    expect(stats.by_faculty.map((f: any) => f.id)).toEqual([FACULTY.cs]);
+    expect(JSON.stringify(stats)).not.toContain(engOnly.reference_code);
+    const reports = await adminCall(people.cs, "select public.admin_reports() r");
+    expect(reports.faculty_status.map((f: any) => f.faculty_id)).toEqual([FACULTY.cs]);
+    expect(reports.themes.some((t: any) => t.theme_id === THEME.eng1)).toBe(false);
+    const all = await adminCall(users.superAdmin, "select public.admin_dashboard_stats() r");
+    expect(all.by_faculty).toHaveLength(8);
+    expect(all.totals.abstracts).toBeGreaterThan(stats.totals.abstracts);
+  });
+
+  it("reviewers get only submissions they may see, and lose them with the faculty", async () => {
+    const assign = (id: string) =>
+      adminCall(users.editor, "select public.admin_assign_reviewer('abstract', array[$1]::uuid[], $2) r", [id, people.engReviewer], true);
+    await expectPgError(assign(csOnly.id), /no access to this faculty/);
+    expect(await assign(engOnly.id)).toBe(1);
+    const option = async (user: string) =>
+      (await adminCall(user, "select public.admin_reviewer_options() r")).find((o: any) => o.user_id === people.engReviewer);
+    expect((await option(users.editor)).faculty_ids).toEqual([FACULTY.eng]);
+    expect(await option(people.cs)).toBeUndefined();
+
+    expect(await ids(people.engReviewer, "select public.admin_list_submissions('abstract') r")).toEqual([engOnly.id]);
+    await adminCall(people.engReviewer, "select public.admin_save_review('abstract', $1, 'accept', 9, null) r", [engOnly.id], true);
+    expect(await adminCall(people.engReviewer, "select public.admin_my_overview() r")).toMatchObject({ assigned: 1, reviewed: 1 });
+
+    await save(users.superAdmin, { user: people.engReviewer, role: "reviewer", allowed: [FACULTY.cs] });
+    expect(await ids(people.engReviewer, "select public.admin_list_submissions('abstract') r")).toEqual([]);
+    expect(await adminCall(people.engReviewer, "select public.admin_get_submission('abstract', $1) r", [engOnly.id])).toBeNull();
+    expect(await adminCall(people.engReviewer, "select public.admin_my_overview() r")).toMatchObject({ assigned: 0, reviewed: 0 });
+    await expectPgError(
+      asRole(db, "authenticated", people.engReviewer, (q) => q("select public.admin_save_review('abstract', $1, 'reject', 1, null)", [engOnly.id])),
+      "42501",
+    );
+  });
+
+  it("only a super admin changes access, and nobody their own", async () => {
+    // Directly in the tables ...
+    for (const user of [people.cs, people.nobody, users.reviewer, users.superAdmin]) {
+      await expectPgError(
+        asRole(db, "authenticated", user, (q) => q("insert into public.admin_user_faculties (user_id, faculty_id) values ($1, $2)", [user, FACULTY.pt])),
+        "42501",
+      );
+      await expectPgError(asRole(db, "authenticated", user, (q) => q("delete from public.admin_user_faculties")), "42501");
+    }
+    for (const change of ["role = 'super_admin'", `assigned_faculty_id = '${FACULTY.cs}'`, "is_active = true"]) {
+      const n = await asRole(db, "authenticated", people.cs, async (q) =>
+        (await q(`update public.admin_users set ${change} where user_id = $1 returning user_id`, [people.cs])).rowCount);
+      expect(n).toBe(0);
+    }
+    // ... and through the function.
+    await expectPgError(save(people.cs, { user: people.cs, allowed: [FACULTY.cs, FACULTY.eng] }), "42501");
+    await expectPgError(save(users.editor, { role: "super_admin" }), "42501");
+    await expectPgError(save(users.student, { user: users.student, role: "super_admin" }), "42501");
+    await expectPgError(save(users.superAdmin, { user: users.superAdmin, role: "super_admin", allowed: [FACULTY.cs] }), /own access/);
+    await expectPgError(save(users.superAdmin, { user: users.superAdmin, role: "reviewer" }), /own access/);
+    // An admin reads their own rows, a super admin everybody's.
+    const visible = (user: string) =>
+      asRole(db, "authenticated", user, async (q) => (await q("select distinct user_id from public.admin_user_faculties")).rows.map((r) => r.user_id));
+    expect(await visible(people.cs)).toEqual([people.cs]);
+    expect(await visible(users.student)).toEqual([]);
+    expect((await visible(users.superAdmin)).length).toBeGreaterThan(3);
+  });
+
+  it("admin_save_user saves all or nothing, and the audit log shows who may see what", async () => {
+    expect(await save(users.superAdmin, { allowed: [FACULTY.pt, FACULTY.pt, FACULTY.nursing], assigned: FACULTY.pt })).toBe(true);
+    const stored = async () =>
+      (await db.query(
+        `select a.role, a.is_active, a.assigned_faculty_id,
+                array(select x.faculty_id::text from public.admin_user_faculties x where x.user_id = a.user_id order by 1) as allowed
+           from public.admin_users a where a.user_id = $1`,
+        [people.target],
+      )).rows[0];
+    const first = { role: "conference_admin", is_active: true, assigned_faculty_id: FACULTY.pt, allowed: [FACULTY.pt, FACULTY.nursing] };
+    expect(await stored()).toEqual(first);
+
+    await expectPgError(save(users.superAdmin, { role: "reviewer", allowed: [FACULTY.cs, randomUUID()] }), /unknown faculty/);
+    await expectPgError(save(users.superAdmin, { role: "reviewer", assigned: randomUUID() }), /unknown faculty/);
+    await expectPgError(save(users.superAdmin, { role: "no_such_role" }), /unknown role/);
+    expect(await stored()).toEqual(first);
+
+    expect(await save(users.superAdmin, { role: "reviewer", active: false, allowed: [FACULTY.cs] })).toBe(false);
+    expect(await stored()).toEqual({ role: "reviewer", is_active: false, assigned_faculty_id: null, allowed: [FACULTY.cs] });
+    const audit = await adminCall(users.superAdmin, "select public.admin_audit_list(1, 0, 'admin_user_faculties') r");
+    expect(audit.rows[0]).toMatchObject({
+      target: `${people.target}@test.local`,
+      details: { allowed: ["computers-it"], previous: ["physical-therapy", "nursing"] },
+    });
+    // Deactivated: no access, whatever the faculties say.
+    await expectPgError(asRole(db, "authenticated", people.target, (q) => q("select public.admin_list_submissions('abstract')")), "42501");
+  });
+
+  it("deleting a faculty clears it from the admins, also from the one who deletes it", async () => {
+    await db.query("begin");
+    const { rows } = await db.query("insert into public.faculties (slug, name_en, name_ar) values ('short-lived', 'Short lived', 'كلية مؤقتة') returning id");
+    await db.query("update public.admin_users set assigned_faculty_id = $1 where user_id = any ($2)", [rows[0].id, [users.superAdmin, people.cs]]);
+    await db.query("insert into public.admin_user_faculties (user_id, faculty_id) values ($1, $2)", [people.cs, rows[0].id]);
+    await db.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: users.superAdmin, role: "authenticated" })]);
+    await db.query("set local role authenticated");
+    const deleted = await db.query("delete from public.faculties where slug = 'short-lived' returning id");
+    const left = await db.query("select count(*)::int n from public.admin_users where assigned_faculty_id is not null and user_id = $1", [users.superAdmin]);
+    await db.query("rollback");
+    expect([deleted.rowCount, left.rows[0].n]).toEqual([1, 0]);
   });
 });
 
@@ -665,7 +957,7 @@ describe("public status tracking", () => {
     const s = await submit("submit_abstract", p);
     expect((s as any).tracking_key).toMatch(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
     const ok = await track(s.reference_code!, (s as any).tracking_key.toLowerCase().replace(/-/g, " "));
-    expect(ok).toMatchObject({ ok: true, status: "submitted", type: "abstract", member_count: 1 });
+    expect(ok).toMatchObject({ ok: true, status: "submitted", type: "abstract", member_count: 1, themes: [{ id: THEME.cs1, faculty_id: FACULTY.cs }] });
     expect(JSON.stringify(ok)).not.toMatch(/TRK-1001|1001234567|whatsapp|student_id/);
     expect(ok.timeline[0].status).toBe("submitted");
 

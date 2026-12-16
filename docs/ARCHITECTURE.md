@@ -46,7 +46,7 @@ Rendering model: `cacheComponents` is **off** and pages are `force-dynamic`. Con
 /[locale]/faculties       Faculty index
 /[locale]/faculties/[slug]  8 faculty pages (computers-it, engineering, physical-therapy, dentistry, pharmacy, nursing, business-economics, arts)
 /[locale]/submit/abstract  Abstract form (?faculty=slug preselects)
-/[locale]/submit/project   Project form
+/[locale]/submit/project   Joint Collaborative Project form
 /[locale]/track            Public status tracking (reference + tracking key, or leader ID + WhatsApp; POST only)
 /[locale]/account[/sign-in]  Optional student accounts (404 unless a Super Admin enabled them)
 /[locale]/admin/login | forgot-password | reset-password | setup (first Super Admin; 404 unless enabled)
@@ -100,7 +100,7 @@ prisma/
   seed.ts, seed-data.ts        initial content (npm run db:seed)
 prisma.config.ts               Prisma CLI settings; reads .env.local
 supabase/
-  migrations/                  7 ordered, idempotent SQL files: the source of truth for the database structure
+  migrations/                  9 ordered, idempotent SQL files: the source of truth for the database structure
   setup-all-in-one.sql         generated bundle for npm run db:setup and the SQL Editor
 scripts/                       create-admin, bundle-migrations, local-postgres, run-e2e
 tests/{unit,db,e2e}/
@@ -112,13 +112,15 @@ tests/{unit,db,e2e}/
 
 ```
 faculties 1───* themes (faculty_id NULL = conference-wide theme)
-faculties 1───* abstract_submissions *───1 themes
-faculties *───* project_submissions  (via project_faculties)   project_submissions *───1 themes
+faculties 1───* abstract_submissions *───* themes          (via abstract_themes)
+faculties *───* project_submissions  (via project_faculties)   project_submissions *───* themes (via project_themes)
 teams 1───1 abstract_submissions | project_submissions
 teams 1───* team_members
 submission_status_history  (audit trail per submission)
 admin_users *───1 admin_roles 1───* role_permissions *───1 admin_permissions
 admin_users 1───1 auth.users
+admin_users *───1 faculties  (assigned_faculty_id: where a person belongs)
+admin_users *───* faculties  (via admin_user_faculties: whose submissions they may see)
 submission_assignments (submission ↔ reviewer), submission_reviews (one evaluation per reviewer)
 admin_audit_log
 site_settings (singleton), content_blocks (bilingual CMS text), committee_members
@@ -136,11 +138,13 @@ private.rate_limit_hits, private.tracking_attempts (not exposed through the API)
 | `committee_members` | patronage and organising committee from the flyer | group `patron`/`committee` |
 | `teams` | group name, supervisor, WhatsApp (normalised `+?digits`) | |
 | `team_members` | student ID, full name, leader flag, position | **unique (team, lower(student_id))**, **partial unique index: one leader**, deferred trigger: **exactly one leader, ≥ 1 member** |
-| `abstract_submissions` | one faculty, one theme, abstract text, word count, status, notes, team message, tracking-key hash, optional `submitted_by` (student account) | trigger: theme belongs to the faculty or is a conference theme; unique `reference_code`, `idempotency_key`, `content_hash` |
-| `project_submissions` | title, description, video URL, GitHub URL, theme, status (+ same tracking/message/account columns) | URL checks; deferred trigger: ≥ 1 faculty and theme belongs to one of them |
+| `abstract_submissions` | one faculty, main theme (`theme_id`, the first chosen one), abstract text, word count, status, notes, team message, tracking-key hash, optional `submitted_by` (student account) | trigger: theme belongs to the faculty; unique `reference_code`, `idempotency_key`, `content_hash` |
+| `project_submissions` | title, description, video URL, GitHub URL, main theme, status (+ same tracking/message/account columns) | URL checks; deferred trigger: ≥ 1 faculty and theme belongs to one of them |
 | `project_faculties` | many-to-many project ↔ faculty | PK (project, faculty) |
+| `abstract_themes`, `project_themes` | every chosen theme | PK (submission, theme); deferred triggers: at least one, only themes of the submission's faculties. A conference theme is accepted only on submissions that already had it |
 | `submission_status_history` | every status change with note, actor, time | written by functions |
-| `admin_users` | role key (FK to `admin_roles`), active flag, `must_change_password`, `last_sign_in_at` | trigger: the last active super admin cannot be removed/demoted |
+| `admin_users` | role key (FK to `admin_roles`), active flag, `must_change_password`, `last_sign_in_at` | `assigned_faculty_id`; triggers: the last active super admin cannot be removed/demoted, nobody changes their own role, status or faculty |
+| `admin_user_faculties` | allowed faculties: whose submissions an admin may see | PK (user, faculty); readable by the person and by `users.manage`; written only by `admin_save_user` |
 | `admin_roles` | system roles (`super_admin`, `conference_admin`, `reviewer`, `read_only`) + custom roles; bilingual names | system roles cannot be deleted or renamed |
 | `admin_permissions` | 14 permission keys with bilingual labels; `grantable = false` for `users.manage`, `audit.view` | |
 | `role_permissions` | the permission matrix | trigger: reserved permissions only for super_admin |
@@ -154,12 +158,12 @@ Status enum: `submitted`, `under_review`, `accepted`, `rejected`, `needs_revisio
 
 | Function | Executable by | Purpose |
 |---|---|---|
-| `submit_abstract(jsonb)`, `submit_project(jsonb)` | service role only | full validation (deadline, open/closed, faculty/theme fit, word limits, team rules, URLs, student account when required), atomic insert, random reference `IUSF27-A/P-XXXXXX`, 12-character tracking key (only its SHA-256 hash is stored; a replay of the same form session issues a fresh key, identical content from elsewhere gets none) |
+| `submit_abstract(jsonb)`, `submit_project(jsonb)` | service role only | full validation (deadline, open/closed, every theme belongs to a chosen faculty, no repeats, word limits, team rules, URLs, student account when required), atomic insert, random reference `IUSF27-A/P-XXXXXX`, 12-character tracking key (only its SHA-256 hash is stored; a replay of the same form session issues a fresh key, identical content from elsewhere gets none) |
 | `track_submission(ref, key, student_id, whatsapp)` | service role only | verifies key or leader ID + phone; 8 failures per reference per hour lock it; returns status, timeline, team message — no IDs, phones or notes |
 | `student_my_submissions()` | authenticated | the caller's own submissions (student-accounts mode) |
 | `check_rate_limit(key, max, window)` | service role only | fixed-window limiter (hashed keys) |
 | `admin_my_permissions()` | authenticated | role, names and effective permissions for the UI |
-| `admin_list_submissions(…, p_scope)` / `admin_get_submission` | `view_all`, or `review` for assigned ones | lists/details; contact data masked without `view_contact`; ID/phone search only with `view_contact` |
+| `admin_list_submissions(…, p_scope)` / `admin_get_submission` | `view_all`, or `review` for assigned ones | lists/details of the allowed faculties; contact data masked without `view_contact`; ID/phone search only with `view_contact` |
 | `admin_export_submissions` | `export` + `view_all` | full rows for CSV/XLSX; audited |
 | `admin_set_status`, `admin_set_team_message` | `decide` | bulk status + note; message shown on the tracking page |
 | `admin_set_notes` | `notes` | internal notes |
@@ -168,8 +172,10 @@ Status enum: `submitted`, `under_review`, `accepted`, `rejected`, `needs_revisio
 | `admin_dashboard_stats`, `admin_reports` | `reports.view` (stats also `view_all`) | dashboard and reports |
 | `admin_my_overview` | any admin | reviewer's assigned / evaluated counts |
 | `admin_audit_list` | `audit.view` | audit log |
+| `admin_save_user(…)` | `users.manage` | creates or changes an admin: role, status, assigned and allowed faculties, all or nothing |
 | `admin_delete_submission` | `delete` | removes spam/test submissions with assignments and reviews |
 | `admin_record_sign_in`, `admin_password_changed`, `admin_log_event` | admins | session bookkeeping + audit |
+| `private.allowed_faculties()`, `submission_in_scope(…)`, `require_scope(…)` | the `admin_*` functions | the faculties of the caller (a super admin: all); refuse a submission outside them with `42501` |
 | `private.has_permission(…)`, `has_any_permission(…)`, `can_view_submission(…)` | RLS policies and functions | active admin, no pending temporary password, role holds the permission (`SECURITY DEFINER`, fixed `search_path`) |
 
 ### Row Level Security and permission summary
@@ -178,9 +184,9 @@ Status enum: `submitted`, `under_review`, `accepted`, `rejected`, `needs_revisio
 |---|---|---|---|
 | faculties / themes / committee | read published | read published | read all; write with `faculties.manage` / `content.manage` |
 | site_settings / content_blocks | read | read | update with `settings.manage` / `content.manage`; student-account switch only with `users.manage` (trigger) |
-| teams, members, submissions, history, assignments, reviews, audit log | — | — (no table grants) | only through `admin_*` functions, which check permissions and mask contacts |
+| teams, members, submissions, history, assignments, reviews, audit log | — | — (no table grants) | only through `admin_*` functions, which check permissions and allowed faculties and mask contacts |
 | submission writes | via `submit_*` (server, service role) | — | status / notes / messages / assignments / evaluations via functions |
-| admin_users | — | own row | all with `users.manage` |
+| admin_users, admin_user_faculties | — | own rows | read all with `users.manage`; nobody writes their own access |
 | admin_roles / role_permissions | — | read if admin | write with `users.manage` (reserved permissions blocked by trigger) |
 | storage `public-media` | read | read | upload/replace/delete with any content-management permission |
 
@@ -198,6 +204,17 @@ Default permission matrix:
 | users.manage / audit.view (reserved) | ✔ | — | — | — |
 
 Grants are explicit (not reliant on platform defaults) and `EXECUTE` on submission and tracking functions is revoked from `anon`/`authenticated`.
+
+### Access by faculty
+
+A permission says **what** an admin can do, the allowed faculties say **with which submissions**. Both are needed, and both are checked in PostgreSQL:
+
+- `admin_list_submissions`, `admin_get_submission`, `admin_export_submissions`, `admin_dashboard_stats`, `admin_reports`, `admin_my_overview` return only submissions of `private.allowed_faculties()`. Filters and ids in a request can narrow this, never widen it.
+- `admin_set_status`, `admin_set_notes`, `admin_set_team_message`, `admin_assign_reviewer`, `admin_save_review`, `admin_delete_submission` refuse the whole call if one submission is outside them.
+- A joint project is in scope when at least one of its faculties is allowed. Its other faculties are then visible too, since it is one record.
+- An assigned reviewer needs the faculty as well: taking the faculty away hides the submission at once.
+- No list means no access. Super admins see everything; no list is stored for them.
+- `assigned_faculty_id` is information only and is never used for access.
 
 ### Prisma
 

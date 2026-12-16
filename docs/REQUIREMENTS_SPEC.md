@@ -1,6 +1,20 @@
-# IUSF 2027 — Requirements Specification (Phase 1)
+# IUSF 2027 — Requirements Specification
 
-Source of truth: `proj.docx` (3 pages: Arabic brief, conference flyer photo, five photographed faculty theme sheets).
+## 0. Decisions of December 2026 (these replace the older ones below)
+
+| Topic | Now | Before |
+|---|---|---|
+| Conference date | **20 April 2027**, one day | 19–20 April 2027 |
+| Submission deadline (both forms) | **20 March 2027**, 23:59 Cairo time | 1 February 2027 |
+| Faculty themes | the university's final theme document (`مؤتمر الطلاب.docx`, Arabic): 40 themes, see §4.6 | 23 themes from photographed sheets |
+| Themes in the forms | one or more, checkboxes, only themes of the chosen faculties | one theme, or a conference theme |
+| Second form | **Joint Collaborative Project** — المشروع التعاوني المشترك | Submit a project |
+| Admins | assigned faculty (one, information) and allowed faculties (several, access to submissions) | every admin saw every faculty |
+| Admin link | **Sign in** at the top of every page | in the footer |
+
+The four conference themes stay on the homepage as the frame of the forum. They can no longer be chosen in a form; submissions that already have one keep it.
+
+Phase 1 follows. Source of truth: `proj.docx` (3 pages: Arabic brief, conference flyer photo, five photographed faculty theme sheets).
 Every item below cites where it came from. Anything not in the source is marked **[configurable]** or **[needs review]** and is editable from the admin dashboard rather than hard-coded.
 
 ---
@@ -96,17 +110,32 @@ Introduction (تمهيد), 8 themes each with a description, and a "Nature of co
 English versions were translated by the development team and are flagged **needs review** in the database.
 
 ### 4.5 Physical Therapy, Dentistry, Nursing, Arts
-No theme sheets were included in the document. These pages are built and live, show a clear "themes will be published here" state, and are ready for admins to add themes. **Nothing was invented.** In the submission forms, students of these faculties can still choose one of the four official conference themes (see §6).
+No theme sheets were included in `proj.docx`. Their themes came with the final document (§4.6).
+
+### 4.6 Final themes (December 2026)
+
+| Faculty | Themes | Compared with `proj.docx` |
+|---|:-:|---|
+| Computers and Information Technology | 6 | same |
+| Engineering | 5 | same |
+| Physical Therapy | 5 | new |
+| Dentistry | 5 | new |
+| Pharmacy | 4 | same |
+| Nursing | 4 | new |
+| Business Administration and Economics | 5 | the first five of eight; themes 6–8 are hidden, not deleted |
+| Arts | 6 | new |
+
+The wording is the document's. Two typing errors were corrected: «االقيادة» → «القيادة» and «رعاية لمرضى» → «رعاية المرضى». The document is Arabic only: the English titles of the new themes were translated by the development team and are flagged **needs review** in the dashboard. Its headings «كلية الفنون والتصميم» and «كلية طب الفن والاسنان» differ from the names on the site, which were kept (see U17).
 
 ## 5. Unclear or missing information (flagged, made configurable)
 
 | # | Issue | Handling |
 |---|---|---|
-| U1 | Handwritten notes on the flyer (near the date band, beside the submission link, in the margins) are illegible except "1 Feb" and "2 link". A circle is drawn around "20" in the date. | Only "1 Feb" and "2 link" were used. Dates kept as printed (19–20 April 2027); editable in Admin → Settings. **Please confirm the dates.** |
+| U1 | Handwritten notes on the flyer (near the date band, beside the submission link, in the margins) are illegible except "1 Feb" and "2 link". A circle is drawn around "20" in the date. | Resolved in December 2026: 20 April 2027 (§0). Editable in Admin → Settings. |
 | U2 | Venue not stated. | `venue_en/venue_ar` setting; hidden while empty. |
 | U3 | Contact e-mail/phone/address and social links not provided. | Settings fields; footer shows them only when filled. |
-| U4 | Deadline time-of-day and time zone not stated. | Default 1 Feb 2027 23:59 Cairo time (UTC+2); editable. |
-| U5 | No themes for Physical Therapy, Dentistry, Nursing, Arts. | See §4.5. |
+| U4 | Deadline time-of-day and time zone not stated. | 20 March 2027, 23:59 Cairo time (UTC+2); editable. |
+| U5 | No themes for Physical Therapy, Dentistry, Nursing, Arts. | Resolved: §4.6. |
 | U6 | Business sheet numbers two themes "6". | Renumbered 1–8; noted on the theme record. |
 | U7 | Business sheet quotes a motto «من الفكرة إلى الابتكار… ومن الابتكار إلى التأثير» that differs from the flyer tagline. | Flyer tagline is used site-wide; the motto appears only inside the Business faculty introduction where it was written. |
 | U8 | Business themes are Arabic-only. | English translated; `needs_review = true`. |
@@ -125,7 +154,8 @@ No theme sheets were included in the document. These pages are built and live, s
 
 ## 6. Derived design decisions
 
-- **Theme selection in forms:** options = the selected faculty's published themes + the four official conference themes (the flyer requires submissions to be "relevant to the conference themes"). Project form: themes of all selected faculties + conference themes.
+- **Theme selection in forms:** the published themes of the selected faculty (abstract) or faculties (joint project), at least one. Checked in the browser, the server action and PostgreSQL.
+- **Joint project with a single faculty:** accepted, because the request asks for "at least one faculty". The final document speaks of two or more; the texts on the site invite several.
 - **Exactly one leader, unique student IDs, 1 faculty (abstract) / ≥ 1 faculty (project)** are enforced in the browser, in the Next.js server action (zod), and again in PostgreSQL (`submit_abstract` / `submit_project` functions and constraints).
 - **Reference numbers:** `IUSF27-A-XXXXXX` (abstracts) and `IUSF27-P-XXXXXX` (projects), random, unique.
 - **Duplicate protection:** idempotency key per form session + content fingerprint; repeated sends return the original reference instead of creating a second record.

@@ -97,9 +97,15 @@ export function TrackForm({
               <dt className="text-muted">{s.faculties.length > 1 ? t.result.faculties : t.result.faculty}</dt>
               <dd className="mt-0.5 font-medium">{s.faculties.map((f) => pick(f, "name", locale)).join(locale === "ar" ? "، " : ", ")}</dd>
             </div>
-            <div>
-              <dt className="text-muted">{t.result.theme}</dt>
-              <dd className="mt-0.5 font-medium">{pick(s.theme, "title", locale)}</dd>
+            <div className="sm:col-span-2">
+              <dt className="text-muted">{t.result.themes}</dt>
+              <dd className="mt-0.5 font-medium">
+                <ul className="list-inside list-disc space-y-1">
+                  {s.themes.map((th) => (
+                    <li key={th.id}>{pick(th, "title", locale)}</li>
+                  ))}
+                </ul>
+              </dd>
             </div>
             <div>
               <dt className="text-muted">{t.result.members}</dt>

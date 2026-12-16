@@ -12,12 +12,17 @@ const settings: FormSettings = {
 };
 const CS = "f0000000-0000-4000-8000-000000000001";
 const ENG = "f0000000-0000-4000-8000-000000000002";
+const CS1 = "a1000000-0000-4000-8000-000000000001";
+const CS2 = "a1000000-0000-4000-8000-000000000002";
+const ENG1 = "a2000000-0000-4000-8000-000000000001";
+const CONFERENCE = "c0000000-0000-4000-8000-000000000001";
 const ctx = {
   facultyIds: [CS, ENG],
   themes: [
-    { id: "a1000000-0000-4000-8000-000000000001", faculty_id: CS },
-    { id: "a2000000-0000-4000-8000-000000000001", faculty_id: ENG },
-    { id: "c0000000-0000-4000-8000-000000000001", faculty_id: null },
+    { id: CS1, faculty_id: CS },
+    { id: CS2, faculty_id: CS },
+    { id: ENG1, faculty_id: ENG },
+    { id: CONFERENCE, faculty_id: null },
   ],
 };
 const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(" ");
@@ -28,7 +33,7 @@ const abstract = (over: Record<string, unknown> = {}) => ({
   locale: "en",
   group_name: "Team A",
   faculty_id: CS,
-  theme_id: "a1000000-0000-4000-8000-000000000001",
+  theme_ids: [CS1],
   abstract: words(100),
   supervisor_name: "Dr. S",
   whatsapp: "+20 100 123 4567",
@@ -46,15 +51,24 @@ describe("validateAbstract", () => {
     }
   });
 
-  it("accepts a conference theme for any faculty", () => {
-    expect(validateAbstract(abstract({ faculty_id: ENG, theme_id: "c0000000-0000-4000-8000-000000000001" }), settings, ctx).ok).toBe(true);
+  it("accepts several themes of the faculty", () => {
+    const r = validateAbstract(abstract({ theme_ids: [CS2, CS1] }), settings, ctx);
+    expect(r.ok && r.data.theme_ids).toEqual([CS2, CS1]);
   });
 
   it.each([
     [{ abstract: words(251) }, "abstract", "word_limit"],
     [{ abstract: words(5) }, "abstract", "too_short"],
     [{ abstract: "" }, "abstract", "required"],
-    [{ theme_id: "a2000000-0000-4000-8000-000000000001" }, "theme_id", "invalid_theme"],
+    [{ theme_ids: [] }, "theme_ids", "required"],
+    [{ theme_ids: [ENG1] }, "theme_ids", "invalid_theme"],
+    [{ theme_ids: [CS1, ENG1] }, "theme_ids", "invalid_theme"],
+    [{ theme_ids: [CS1, CS1] }, "theme_ids", "invalid_theme"],
+    [{ theme_ids: [CONFERENCE] }, "theme_ids", "invalid_theme"],
+    [{ theme_ids: ["no-such-theme"] }, "theme_ids", "invalid_theme"],
+    [{ faculty_id: ENG }, "theme_ids", "invalid_theme"],
+    [{ theme_ids: CS1 }, "form", "invalid_payload"],
+    [{ theme_ids: undefined, theme_id: CS1 }, "form", "invalid_payload"],
     [{ faculty_id: "" }, "faculty_id", "required"],
     [{ faculty_id: "f0000000-0000-4000-8000-000000000099" }, "faculty_id", "invalid_faculty"],
     [{ whatsapp: "123" }, "whatsapp", "invalid_phone"],
@@ -85,7 +99,7 @@ describe("validateAbstract", () => {
 const project = (over: Record<string, unknown> = {}) => ({
   ...abstract(),
   faculty_ids: [CS, ENG],
-  theme_id: "a2000000-0000-4000-8000-000000000001",
+  theme_ids: [CS1, ENG1],
   title: "Smart irrigation",
   description: words(80),
   video_url: "youtu.be/abc",
@@ -94,7 +108,11 @@ const project = (over: Record<string, unknown> = {}) => ({
 });
 
 describe("validateProject", () => {
-  it("accepts several faculties and a theme from any of them", () => {
+  it("accepts one faculty", () => {
+    expect(validateProject(project({ faculty_ids: [CS], theme_ids: [CS1, CS2] }), settings, ctx).ok).toBe(true);
+  });
+  it("accepts several faculties and themes from any of them", () => {
+    expect(validateProject(project({ theme_ids: [ENG1] }), settings, ctx).ok).toBe(true);
     const r = validateProject(project(), settings, ctx);
     expect(r.ok).toBe(true);
     if (r.ok) {
@@ -105,7 +123,11 @@ describe("validateProject", () => {
   it.each([
     [{ faculty_ids: [] }, "faculty_ids", "required"],
     [{ faculty_ids: [CS, CS] }, "faculty_ids", "invalid_faculty"],
-    [{ faculty_ids: [CS] }, "theme_id", "invalid_theme"],
+    [{ faculty_ids: [CS] }, "theme_ids", "invalid_theme"],
+    [{ theme_ids: [] }, "theme_ids", "required"],
+    [{ theme_ids: [CS1, CS1] }, "theme_ids", "invalid_theme"],
+    [{ theme_ids: [CS1, CONFERENCE] }, "theme_ids", "invalid_theme"],
+    [{ theme_ids: [CS1, "x"] }, "theme_ids", "invalid_theme"],
     [{ github_url: "https://gitlab.com/a/b" }, "github_url", "invalid_github"],
     [{ video_url: "not a url" }, "video_url", "invalid_url"],
     [{ title: "x" }, "title", "required"],

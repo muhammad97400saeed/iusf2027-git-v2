@@ -56,7 +56,7 @@ interface BaseInput {
   idempotency_key: string;
   locale: "en" | "ar";
   group_name: string;
-  theme_id: string;
+  theme_ids: string[];
   supervisor_name: string;
   whatsapp: string;
   members: MemberInput[];
@@ -75,7 +75,7 @@ export interface ProjectInput extends BaseInput {
   github_url: string;
 }
 
-/** Minimal theme shape needed to check that a theme fits the chosen faculty. */
+/** Minimal theme shape needed to check that the themes fit the chosen faculties. */
 export interface ThemeRef {
   id: string;
   faculty_id: string | null;
@@ -94,7 +94,7 @@ const base = {
   idempotency_key: uuid,
   locale: z.enum(["en", "ar"]),
   group_name: z.string().max(1000),
-  theme_id: z.string().max(64),
+  theme_ids: z.array(z.string().max(64)).max(200),
   supervisor_name: z.string().max(1000),
   whatsapp: z.string().max(100),
   members: z.array(member).max(TECHNICAL_MAX_MEMBERS + 10),
@@ -157,6 +157,13 @@ function validateTeam(input: BaseInput, settings: FormSettings, errors: FieldErr
   }
 }
 
+/** At least one theme, none twice, each a theme of one of the chosen faculties. */
+function validateThemes(ids: string[], facultyIds: string[], themes: ThemeRef[]): ErrorCode | null {
+  if (ids.length === 0) return "required";
+  const allowed = new Set(themes.filter((t) => t.faculty_id !== null && facultyIds.includes(t.faculty_id)).map((t) => t.id));
+  return new Set(ids).size === ids.length && ids.every((id) => allowed.has(id)) ? null : "invalid_theme";
+}
+
 function validateWords(value: string, limit: number): ErrorCode | null {
   const n = countWords(value);
   if (n === 0) return "required";
@@ -182,9 +189,8 @@ export function validateAbstract(
   if (!input.faculty_id) errors.faculty_id = "required";
   else if (!ctx.facultyIds.includes(input.faculty_id)) errors.faculty_id = "invalid_faculty";
 
-  const theme = ctx.themes.find((t) => t.id === input.theme_id);
-  if (!input.theme_id) errors.theme_id = "required";
-  else if (!theme || (theme.faculty_id !== null && theme.faculty_id !== input.faculty_id)) errors.theme_id = "invalid_theme";
+  const themeError = validateThemes(input.theme_ids, [input.faculty_id], ctx.themes);
+  if (themeError) errors.theme_ids = themeError;
 
   const wordError = validateWords(input.abstract, settings.abstractWordLimit);
   if (wordError) errors.abstract = wordError;
@@ -221,9 +227,8 @@ export function validateProject(
     errors.faculty_ids = "invalid_faculty";
   }
 
-  const theme = ctx.themes.find((t) => t.id === input.theme_id);
-  if (!input.theme_id) errors.theme_id = "required";
-  else if (!theme || (theme.faculty_id !== null && !faculties.includes(theme.faculty_id))) errors.theme_id = "invalid_theme";
+  const themeError = validateThemes(input.theme_ids, faculties, ctx.themes);
+  if (themeError) errors.theme_ids = themeError;
 
   const title = normalizeSpace(input.title);
   if (title.length < 3) errors.title = "required";

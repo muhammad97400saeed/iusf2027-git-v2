@@ -14,7 +14,7 @@ describe("rich text", () => {
   });
   it("fills content tokens from settings", () => {
     const blocks = { k: { key: "k", group_name: "g", label: "", help_text: null, value_en: "Up to {abstract_word_limit} words by {deadline}", value_ar: "", multiline: false, sort_order: 0 } };
-    expect(contentText(blocks, "k", "en", FALLBACK_SETTINGS)).toBe("Up to 250 words by 1 February 2027");
+    expect(contentText(blocks, "k", "en", FALLBACK_SETTINGS)).toBe("Up to 250 words by 20 March 2027");
     expect(contentText(blocks, "missing", "en", FALLBACK_SETTINGS)).toBe("");
   });
 });
@@ -23,16 +23,19 @@ describe("dates (Cairo time)", () => {
   it("formats the forum dates", () => {
     expect(formatDateRange("2027-04-19", "2027-04-20", "en")).toMatch(/^19\s?–\s?20 April 2027$/);
     expect(formatDateRange("2027-04-19", "2027-04-20", "ar")).toMatch(/أبريل/);
-    expect(formatDeadline("2027-02-01T21:59:59Z", "en")).toBe("1 February 2027");
+    expect(formatDateRange("2027-04-20", "2027-04-20", "en")).toBe("20 April 2027");
+    expect(formatDateRange("2027-04-20", "2027-04-20", "ar")).toBe("20 أبريل 2027");
+    expect(formatDeadline("2027-03-20T21:59:59Z", "en")).toBe("20 March 2027");
+    expect(formatDeadline("2027-03-20T21:59:59Z", "ar")).toBe("20 مارس 2027");
   });
   it("counts days left until the deadline", () => {
-    expect(daysUntil("2027-02-01T21:59:59Z", new Date("2027-01-31T10:00:00Z"))).toBe(1);
-    expect(daysUntil("2027-02-01T21:59:59Z", new Date("2027-02-01T20:00:00Z"))).toBe(0);
-    expect(daysUntil("2027-02-01T21:59:59Z", new Date("2027-02-02T00:00:00Z"))).toBeNull();
+    expect(daysUntil("2027-03-20T21:59:59Z", new Date("2027-03-19T10:00:00Z"))).toBe(1);
+    expect(daysUntil("2027-03-20T21:59:59Z", new Date("2027-03-20T20:00:00Z"))).toBe(0);
+    expect(daysUntil("2027-03-20T21:59:59Z", new Date("2027-03-21T00:00:00Z"))).toBeNull();
   });
   it("round-trips the admin deadline input", () => {
-    expect(toCairoLocalInput("2027-02-01T21:59:59Z")).toBe("2027-02-01T23:59");
-    expect(fromCairoLocalInput("2027-02-01T23:59")).toBe("2027-02-01T21:59:59.000Z");
+    expect(toCairoLocalInput("2027-03-20T21:59:59Z")).toBe("2027-03-20T23:59");
+    expect(fromCairoLocalInput("2027-03-20T23:59")).toBe("2027-03-20T21:59:59.000Z");
     // Summer time (UTC+3) is handled too
     expect(fromCairoLocalInput(toCairoLocalInput("2027-07-01T12:00:00Z"))).toBe("2027-07-01T12:00:00.000Z");
   });

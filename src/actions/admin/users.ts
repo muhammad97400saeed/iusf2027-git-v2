@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { Prisma } from "@/generated/prisma/client";
 import { guardAction } from "@/lib/auth/admin";
 import type { Db } from "@/lib/db";
 import { dbError } from "@/lib/db/errors";
+import { callFunction } from "@/lib/db/functions";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { getDictionary } from "@/lib/i18n";
 import { env } from "@/lib/env";
@@ -13,8 +13,29 @@ import { done, failed, localeOf, str, type ActionState } from "@/lib/action-stat
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-async function roleExists(db: Db, key: string) {
-  return (await db.adminRole.count({ where: { key } })) > 0;
+const UUID = /^[0-9a-f-]{36}$/i;
+
+/** Role, assigned faculty and allowed faculties from the form, or the fields that are wrong. */
+async function readAccess(db: Db, form: FormData, message: string) {
+  const role = str(form, "role", 60);
+  const assigned = str(form, "assigned_faculty", 64) || null;
+  // A Super Admin sees every faculty, so no list is kept for one.
+  const allowed = role === "super_admin" ? [] : [...new Set(form.getAll("allowed_faculties").map(String))];
+  const ids = [...new Set([...allowed, ...(assigned ? [assigned] : [])])];
+  const errors: Record<string, string> = {};
+  if ((await db.adminRole.count({ where: { key: role } })) === 0) errors.role = message;
+  if (!ids.every((id) => UUID.test(id)) || (await db.faculty.count({ where: { id: { in: ids } } })) !== ids.length) {
+    errors.allowed_faculties = message;
+  }
+  return { access: { p_role: role, p_assigned_faculty: assigned, p_allowed_faculties: allowed }, errors };
+}
+
+function problem(t: ReturnType<typeof getDictionary>["admin"], e: unknown) {
+  const { code, message } = dbError("users", e);
+  if (/own access/.test(message)) return t.users.notSelf;
+  if (/last active super_admin/.test(message)) return t.users.lastSuperAdmin;
+  if (code === "42501") return t.errors.forbidden;
+  return code === "22023" ? t.errors.validation : t.errors.generic;
 }
 
 export async function createAdmin(_prev: ActionState, form: FormData): Promise<ActionState> {
@@ -29,10 +50,8 @@ export async function createAdmin(_prev: ActionState, form: FormData): Promise<A
   const fullName = str(form, "full_name", 200);
   const mode = str(form, "mode") === "password" ? "password" : "invite";
   const password = String(form.get("password") ?? "");
-  const role = str(form, "role", 60);
-  const errors: Record<string, string> = {};
+  const { access, errors } = await readAccess(guard.db, form, t.errors.validation);
   if (!EMAIL.test(email)) errors.email = t.errors.validation;
-  if (!(await roleExists(guard.db, role))) errors.role = t.errors.validation;
   if (mode === "password") {
     const problem = checkPassword(password, password, email);
     if (problem) errors.password = t.users.passwordHint;
@@ -72,19 +91,18 @@ export async function createAdmin(_prev: ActionState, form: FormData): Promise<A
     if (!userId) return failed(t.errors.generic);
   }
 
-  // Written as the signed-in super admin, so RLS stays the gatekeeper.
-  const profile = {
-    email,
-    full_name: fullName || null,
-    role,
-    is_active: true,
-    created_by: guard.admin.user_id,
-    must_change_password: mode === "password" && isNew,
-  };
+  // Runs as the signed-in super admin: the database checks the right again.
   try {
-    await guard.db.adminUser.upsert({ where: { user_id: userId }, create: { user_id: userId, ...profile }, update: profile });
+    await callFunction(guard.db, "admin_save_user", {
+      p_user: userId,
+      p_email: email,
+      p_full_name: fullName || null,
+      p_is_active: true,
+      p_must_change_password: mode === "password" && isNew,
+      ...access,
+    });
   } catch (e) {
-    return failed(dbError("users", e).code === "42501" ? t.errors.forbidden : t.errors.generic);
+    return failed(problem(t, e));
   }
   revalidatePath(`/${locale}/admin/users`);
   return done(!isNew ? t.users.exists : mode === "invite" ? t.users.invited : t.users.created, { created: true });
@@ -98,10 +116,11 @@ export async function updateAdmin(_prev: ActionState, form: FormData): Promise<A
   const userId = str(form, "user_id", 64);
   const intent = str(form, "intent");
   const self = userId === guard.admin.user_id;
-  if (self && ["remove", "deactivate", "role"].includes(intent)) return failed(t.users.notSelf);
+  if (self && ["remove", "deactivate"].includes(intent)) return failed(t.users.notSelf);
+  if (!UUID.test(userId)) return failed(t.errors.validation);
 
   try {
-    const target = await guard.db.adminUser.findUnique({ where: { user_id: userId }, select: { email: true } });
+    const target = await guard.db.adminUser.findUnique({ where: { user_id: userId }, include: { allowed_faculties: true } });
     if (!target) return failed(t.errors.generic);
 
     if (intent === "reset") {
@@ -113,23 +132,31 @@ export async function updateAdmin(_prev: ActionState, form: FormData): Promise<A
 
     if (intent === "remove") {
       await guard.db.adminUser.deleteMany({ where: { user_id: userId } });
+    } else if (intent === "save") {
+      const profile = { p_user: userId, p_email: target.email, p_full_name: str(form, "full_name", 200) || null };
+      if (self) {
+        // Only the name: nobody changes their own access (the database refuses it too).
+        await callFunction(guard.db, "admin_save_user", {
+          ...profile,
+          p_role: target.role,
+          p_is_active: target.is_active,
+          p_assigned_faculty: target.assigned_faculty_id,
+          p_allowed_faculties: target.allowed_faculties.map((f) => f.faculty_id),
+        });
+      } else {
+        const { access, errors } = await readAccess(guard.db, form, t.errors.validation);
+        if (Object.keys(errors).length) return failed(t.errors.validation, errors);
+        await callFunction(guard.db, "admin_save_user", { ...profile, p_is_active: str(form, "status") === "active", ...access });
+      }
     } else {
-      const patch: Prisma.AdminUserUncheckedUpdateManyInput = {};
-      if (intent === "role") {
-        const role = str(form, "role", 60);
-        if (!(await roleExists(guard.db, role))) return failed(t.errors.validation);
-        patch.role = role;
-      } else if (intent === "activate") patch.is_active = true;
-      else if (intent === "deactivate") patch.is_active = false;
-      else if (intent === "require_change") patch.must_change_password = true;
-      else return failed(t.errors.validation);
-      await guard.db.adminUser.updateMany({ where: { user_id: userId }, data: patch });
+      if (!["activate", "deactivate", "require_change"].includes(intent)) return failed(t.errors.validation);
+      const data = intent === "require_change" ? { must_change_password: true } : { is_active: intent === "activate" };
+      await guard.db.adminUser.updateMany({ where: { user_id: userId }, data });
     }
   } catch (e) {
-    const { message } = dbError("users", e);
-    return failed(/last active super_admin/.test(message) ? t.users.lastSuperAdmin : t.errors.generic);
+    return failed(problem(t, e));
   }
-  // Deactivated or removed admins lose access on their next request: every
+  // Changed, deactivated or removed admins lose access on their next request: every
   // page, action and database function re-checks admin_users.
   revalidatePath(`/${locale}/admin/users`);
   return done(intent === "require_change" ? t.users.requireChangeSet : t.users.updated);

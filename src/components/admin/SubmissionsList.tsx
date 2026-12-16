@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Download, EyeOff } from "lucide-react";
+import { Building2, Download, EyeOff } from "lucide-react";
 import { format, pick, type Locale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n";
 import { requireAdminPage } from "@/lib/auth/admin";
@@ -21,7 +21,7 @@ export async function SubmissionsList({
 }) {
   const t = getDictionary(locale);
   const s = t.admin.submissions;
-  const { db, allowed, has } = await requireAdminPage(locale, ["submissions.view_all", "submissions.review"]);
+  const { db, allowed, has, admin } = await requireAdminPage(locale, ["submissions.view_all", "submissions.review"]);
   if (!allowed) return <Forbidden message={t.admin.errors.forbidden} />;
   const filters = cleanFilters(searchParams);
   const viewAll = has("submissions.view_all");
@@ -33,13 +33,21 @@ export async function SubmissionsList({
     showReviews: viewAll && (has("submissions.assign") || has("submissions.decide") || has("reports.view")),
     isReviewer,
   };
-  const [{ total, rows, masked }, faculties, themes, reviewers] = await Promise.all([
+  // The database returns only submissions of these faculties, so only they and their themes are offered as filters.
+  const faculties = admin?.allowed_faculties ?? [];
+  const [{ total, rows, masked }, themes, reviewers] = await Promise.all([
     listSubmissions(db, type, filters),
-    db.faculty.findMany({ select: { id: true, name_en: true, name_ar: true }, orderBy: { sort_order: "asc" } }),
-    db.theme.findMany({ select: { id: true, faculty_id: true, title_en: true, title_ar: true }, orderBy: { sort_order: "asc" } }),
+    db.theme.findMany({
+      where: { faculty_id: { in: faculties.map((f) => f.id) } },
+      select: { id: true, faculty_id: true, title_en: true, title_ar: true },
+      orderBy: { sort_order: "asc" },
+    }),
     can.assign ? getReviewerOptions(db) : [],
   ]);
-  const visibleThemes = filters.faculty ? themes.filter((th) => th.faculty_id === filters.faculty || th.faculty_id === null) : themes;
+  const themeGroups = faculties
+    .filter((f) => !filters.faculty || f.id === filters.faculty)
+    .map((f) => ({ ...f, themes: themes.filter((th) => th.faculty_id === f.id) }));
+  const list = (names: string[]) => names.join(locale === "ar" ? "، " : ", ");
 
   const page = filters.page ?? 1;
   const pageSize = filters.pageSize ?? 25;
@@ -63,16 +71,15 @@ export async function SubmissionsList({
     reference: r.reference_code,
     group: r.group_name,
     title: r.title,
-    faculties: r.faculties.map((f) => pick(f, "name", locale)).join(locale === "ar" ? "، " : ", "),
-    theme: pick(r.theme, "title", locale),
-    isConferenceTheme: r.theme.is_conference,
+    faculties: list(r.faculties.map((f) => pick(f, "name", locale))),
+    themes: r.themes.map((th) => pick(th, "title", locale)),
     leader: r.leader ? `${r.leader.full_name} (${r.leader.student_id})` : "",
     members: r.member_count,
     status: r.status,
     submitted: formatDateTime(r.submitted_at, locale),
     video: r.video_url,
     github: r.github_url,
-    reviewers: r.reviewers.map((x) => x.name).join(locale === "ar" ? "، " : ", "),
+    reviewers: list(r.reviewers.map((x) => x.name)),
     score: r.avg_score === null ? "—" : String(r.avg_score),
     myReview: r.my_recommendation ? t.admin.detail.recommendations[r.my_recommendation] : null,
   }));
@@ -112,6 +119,12 @@ export async function SubmissionsList({
           ))}
         </nav>
       )}
+      {admin?.role !== "super_admin" && (
+        <p className={`mb-4 flex items-start gap-2 text-sm ${faculties.length ? "text-muted" : "font-medium text-accent-700"}`} data-testid="faculty-scope">
+          <Building2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          {faculties.length ? format(s.scopeNote, { faculties: list(faculties.map((f) => pick(f, "name", locale))) }) : s.scopeNone}
+        </p>
+      )}
       {masked && (
         <p className="mb-4 flex items-center gap-2 text-sm text-muted">
           <EyeOff className="size-4" aria-hidden="true" />
@@ -137,8 +150,12 @@ export async function SubmissionsList({
           <span className="field-label text-sm">{s.themeFilter}</span>
           <select name="theme" defaultValue={filters.theme ?? ""} className="input">
             <option value="">{s.allThemes}</option>
-            {visibleThemes.map((th) => (
-              <option key={th.id} value={th.id}>{pick(th, "title", locale)}</option>
+            {themeGroups.map((g) => (
+              <optgroup key={g.id} label={pick(g, "name", locale)}>
+                {g.themes.map((th) => (
+                  <option key={th.id} value={th.id}>{pick(th, "title", locale)}</option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </label>

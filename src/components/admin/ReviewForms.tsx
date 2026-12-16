@@ -189,6 +189,7 @@ export function AssignmentsPanel({
           <SubmitButton className="btn btn-secondary">{s.assign}</SubmitButton>
         </ActionForm>
       )}
+      {available.length === 0 && <p className="text-sm text-muted">{t.noReviewerOptions}</p>}
     </div>
   );
 }

@@ -9,6 +9,8 @@ import type { Dictionary } from "@/lib/i18n/dictionaries/en";
 export interface SummaryRow {
   label: string;
   value: React.ReactNode;
+  /** The value in the downloaded receipt, when `value` is not a string. */
+  text?: string;
 }
 
 function CopyButton({ value, common, label }: { value: string; common: Dictionary["common"]; label?: string }) {
@@ -81,7 +83,10 @@ export function Confirmation({
       `${t.receiptType}: ${typeLabel}`,
       `${t.receiptDate}: ${receivedAt.toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: "Africa/Cairo" })}`,
       "",
-      ...rows.filter((r) => typeof r.value === "string").map((r) => `${r.label}: ${r.value as string}`),
+      ...rows.flatMap((r) => {
+        const text = r.text ?? (typeof r.value === "string" ? r.value : null);
+        return text === null ? [] : [`${r.label}: ${text}`];
+      }),
       "",
       format(t.receiptTrack, { url: trackUrl() }),
       ...(trackingKey ? ["", t.trackingKeyHint] : []),

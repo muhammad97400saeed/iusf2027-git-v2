@@ -8,6 +8,12 @@ import { createSessionClient } from "@/lib/supabase/server";
 import { isPermission, type AdminRole, type Permission } from "@/lib/data/types";
 import type { Locale } from "@/lib/i18n/config";
 
+interface FacultyName {
+  id: string;
+  name_en: string;
+  name_ar: string;
+}
+
 export interface AdminUser {
   user_id: string;
   email: string;
@@ -17,6 +23,10 @@ export interface AdminUser {
   role_name_ar: string;
   must_change_password: boolean;
   last_sign_in_at: string | null;
+  /** The faculty this person belongs to; gives no access by itself. */
+  assigned_faculty: FacultyName | null;
+  /** Faculties whose submissions this admin may see (all of them for a Super Admin). */
+  allowed_faculties: FacultyName[];
   permissions: Permission[];
 }
 
@@ -38,7 +48,10 @@ export const getAdminContext = cache(async () => {
   } catch (e) {
     dbError("admin-permissions", e);
   }
-  if (admin) admin.permissions = (admin.permissions ?? []).filter((p: string) => isPermission(p));
+  if (admin) {
+    admin.permissions = (admin.permissions ?? []).filter((p: string) => isPermission(p));
+    admin.allowed_faculties ??= [];
+  }
   return { supabase, db, user, admin };
 });
 

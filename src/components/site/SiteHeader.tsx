@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ExternalLink, Menu, Search, UserRound, X } from "lucide-react";
+import { ExternalLink, LogIn, Menu, Search, UserRound, X } from "lucide-react";
 import { FacultyIcon } from "@/components/ui/FacultyIcon";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import type { Locale } from "@/lib/i18n/config";
@@ -31,6 +31,7 @@ export interface HeaderStrings {
   skipToContent: string;
   track: string;
   account: string;
+  signIn: string;
   university: string;
 }
 
@@ -88,21 +89,21 @@ export function SiteHeader({
       </a>
       {/* University utility bar, as on iu.edu.eg */}
       <div className="bg-brand-700 text-white">
-        <div className="container-page flex h-10 items-center justify-between gap-3 text-sm">
+        <div className="container-page flex h-10 items-center justify-between gap-2 text-sm sm:gap-3">
           {universityUrl ? (
             <a
               href={universityUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 truncate hover:underline"
+              className="inline-flex min-w-0 items-center gap-1.5 text-xs hover:underline sm:text-sm"
             >
-              {t.university}
-              <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{t.university}</span>
+              <ExternalLink className="hidden size-3.5 shrink-0 sm:block" aria-hidden="true" />
             </a>
           ) : (
-            <span className="truncate">{t.university}</span>
+            <span className="truncate text-xs sm:text-sm">{t.university}</span>
           )}
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center sm:gap-1">
             <Link
               href={`${home}/track`}
               className="inline-flex min-h-9 items-center gap-1.5 rounded-sm px-2 font-medium hover:bg-white/10"
@@ -127,6 +128,14 @@ export function SiteHeader({
               ariaLabel={t.switchLanguageLabel}
               className="!min-h-9 !rounded-sm !px-2 !text-white hover:!bg-white/10"
             />
+            <Link
+              href={`${home}/admin`}
+              prefetch={false}
+              className="ms-1 inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-sm bg-white px-3 font-medium text-brand-800 hover:bg-brand-100"
+            >
+              <LogIn className="size-4 rtl:-scale-x-100" aria-hidden="true" />
+              {t.signIn}
+            </Link>
           </div>
         </div>
       </div>
@@ -153,6 +162,12 @@ export function SiteHeader({
               className="btn btn-accent btn-sm hidden md:inline-flex"
             >
               {t.ctaAbstract}
+            </Link>
+            <Link
+              href={`${home}/submit/project`}
+              className="btn btn-primary btn-sm hidden xl:inline-flex"
+            >
+              {t.ctaProject}
             </Link>
             <button
               type="button"
@@ -260,17 +275,26 @@ export function SiteHeader({
                 </Link>
                 <Link
                   href={`${home}/submit/project`}
-                  className="btn btn-secondary"
+                  className="btn btn-primary"
                   onClick={() => setOpen(false)}
                 >
                   {t.ctaProject}
                 </Link>
                 <Link
                   href={`${home}/track`}
-                  className="btn btn-quiet sm:col-span-2"
+                  className="btn btn-quiet"
                   onClick={() => setOpen(false)}
                 >
                   {t.track}
+                </Link>
+                <Link
+                  href={`${home}/admin`}
+                  prefetch={false}
+                  className="btn btn-secondary"
+                  onClick={() => setOpen(false)}
+                >
+                  <LogIn className="size-4 rtl:-scale-x-100" aria-hidden="true" />
+                  {t.signIn}
                 </Link>
               </div>
             </div>

@@ -37,9 +37,11 @@ export default async function FacultiesIndex({ params }: { params: Promise<{ loc
                   </span>
                   <span className="mt-1 block max-w-[70ch] text-sm text-muted">{pick(f, "intro", locale)}</span>
                 </span>
-                <span className={`text-sm font-medium ${count ? "text-verdigris-700" : "text-accent-700"}`}>
-                  {count === 0 ? t.home.themesComingSoon : count === 1 ? t.home.themeCountOne : format(t.home.themeCount, { n: count })}
-                </span>
+                {count > 0 && (
+                  <span className="text-sm font-medium text-verdigris-700">
+                    {count === 1 ? t.home.themeCountOne : format(t.home.themeCount, { n: count })}
+                  </span>
+                )}
               </Link>
             </li>
           );

@@ -28,7 +28,7 @@ export interface FormFaculty {
 
 export interface FormTheme {
   id: string;
-  faculty_id: string | null;
+  faculty_id: string;
   title: string;
 }
 
@@ -39,7 +39,7 @@ interface State {
   group_name: string;
   faculty_id: string;
   faculty_ids: string[];
-  theme_id: string;
+  theme_ids: string[];
   abstract: string;
   title: string;
   description: string;
@@ -56,7 +56,7 @@ const FIELD_ORDER = [
   "group_name",
   "faculty_id",
   "faculty_ids",
-  "theme_id",
+  "theme_ids",
   "title",
   "abstract",
   "description",
@@ -67,13 +67,20 @@ const FIELD_ORDER = [
   "members",
 ];
 
+/** Clearer than "This field is required" where something has to be chosen. */
+const REQUIRED_TEXT: Record<string, string> = {
+  faculty_id: "faculty_required",
+  faculty_ids: "faculties_required",
+  theme_ids: "themes_required",
+};
+
 function emptyState(preselect: string | null, kind: Kind): State {
   return {
     idempotency_key: "",
     group_name: "",
     faculty_id: kind === "abstract" && preselect ? preselect : "",
     faculty_ids: kind === "project" && preselect ? [preselect] : [],
-    theme_id: "",
+    theme_ids: [],
     abstract: "",
     title: "",
     description: "",
@@ -97,6 +104,22 @@ function fieldOrder(key: string) {
   const i = FIELD_ORDER.indexOf(base);
   const sub = key.startsWith("members.") ? Number(key.split(".")[1]) / 100 + 0.001 : 0;
   return (i === -1 ? 99 : i) + sub;
+}
+
+function themesOf(themes: FormTheme[], facultyIds: string[]) {
+  return themes.filter((th) => facultyIds.includes(th.faculty_id));
+}
+
+/** The chosen themes that belong to these faculties. */
+function keepThemes(chosen: string[], themes: FormTheme[], facultyIds: string[]) {
+  const ids = new Set(themesOf(themes, facultyIds).map((th) => th.id));
+  return chosen.filter((id) => ids.has(id));
+}
+
+function choiceClass(checked: boolean) {
+  return `flex cursor-pointer gap-3 rounded-lg border-[1.5px] px-3 py-2.5 text-sm transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-accent-500 ${
+    checked ? "border-brand-700 bg-brand-50 font-medium text-brand-900" : "border-line bg-white hover:border-brand-200"
+  }`;
 }
 
 function fieldId(key: string) {
@@ -140,6 +163,7 @@ export function SubmissionForm({
   const inFlight = useRef(false);
   const summaryRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef(state);
+  const options = useRef({ faculties, themes });
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
@@ -160,15 +184,22 @@ export function SubmissionForm({
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed?.v === DRAFT_VERSION && parsed.state && hasContent(parsed.state)) {
-          const draft = parsed.state as State;
-          // eslint-disable-next-line react-hooks/set-state-in-effect -- restoring a saved draft from sessionStorage after hydration
-          setState((s) => ({
-            ...s,
-            ...draft,
-            faculty_id: draft.faculty_id || s.faculty_id,
-            faculty_ids: draft.faculty_ids?.length ? draft.faculty_ids : s.faculty_ids,
-            members: draft.members?.length ? draft.members : s.members,
-          }));
+          const draft = parsed.state as Partial<State>;
+          // Faculties and themes may have changed since the draft was saved.
+          const known = (draft.faculty_ids ?? []).filter((id) => options.current.faculties.some((x) => x.id === id));
+          const own = options.current.faculties.some((x) => x.id === draft.faculty_id) ? draft.faculty_id! : "";
+          setState((s) => {
+            const faculty_id = own || s.faculty_id;
+            const faculty_ids = known.length ? known : s.faculty_ids;
+            return {
+              ...s,
+              ...draft,
+              faculty_id,
+              faculty_ids,
+              theme_ids: keepThemes(draft.theme_ids ?? [], options.current.themes, kind === "abstract" ? [faculty_id] : faculty_ids),
+              members: draft.members?.length ? draft.members : s.members,
+            };
+          });
           setRestored(true);
           return;
         }
@@ -177,7 +208,7 @@ export function SubmissionForm({
       /* storage unavailable or corrupt draft */
     }
     setState((s) => (s.idempotency_key ? s : { ...s, idempotency_key: crypto.randomUUID() }));
-  }, [draftKey]);
+  }, [draftKey, kind]);
 
   const saveDraft = useCallback(() => {
     try {
@@ -202,35 +233,28 @@ export function SubmissionForm({
     };
   }, [saveDraft]);
 
-  // ---- theme options depend on the selected faculty / faculties
+  // ---- themes: only those of the selected faculty / faculties can be chosen
   const selectedFacultyIds = useMemo(
     () => (kind === "abstract" ? (state.faculty_id ? [state.faculty_id] : []) : state.faculty_ids),
     [kind, state.faculty_id, state.faculty_ids],
   );
-  const themeGroups = useMemo(() => {
-    const groups = selectedFacultyIds
-      .map((id) => ({
-        label: faculties.find((x) => x.id === id)?.name ?? "",
-        options: themes.filter((th) => th.faculty_id === id),
-      }))
-      .filter((g) => g.options.length > 0);
-    return [...groups, { label: f.conferenceThemesGroup, options: themes.filter((th) => th.faculty_id === null) }];
-  }, [selectedFacultyIds, faculties, themes, f.conferenceThemesGroup]);
-
-  // A theme that no longer fits the selected faculty/faculties is dropped.
-  const themeFits = useCallback(
-    (themeId: string, facultyIds: string[]) => {
-      const theme = themes.find((th) => th.id === themeId);
-      return Boolean(theme && (theme.faculty_id === null || facultyIds.includes(theme.faculty_id)));
-    },
-    [themes],
+  const themeGroups = useMemo(
+    () =>
+      faculties
+        .filter((x) => selectedFacultyIds.includes(x.id))
+        .map((x) => ({ id: x.id, name: x.name, themes: themesOf(themes, [x.id]) })),
+    [selectedFacultyIds, faculties, themes],
   );
-  const selectFaculties = (ids: string[]) =>
-    update((s) => ({
-      ...s,
-      ...(kind === "abstract" ? { faculty_id: ids[0] ?? "" } : { faculty_ids: ids }),
-      theme_id: s.theme_id && themeFits(s.theme_id, ids) ? s.theme_id : "",
-    }));
+
+  // Themes of a faculty that is no longer selected are dropped with it.
+  const selectFaculty = (id: string) => update((s) => ({ ...s, faculty_id: id, theme_ids: keepThemes(s.theme_ids, themes, [id]) }));
+  const toggleFaculty = (id: string, on: boolean) =>
+    update((s) => {
+      const faculty_ids = on ? [...s.faculty_ids.filter((x) => x !== id), id] : s.faculty_ids.filter((x) => x !== id);
+      return { ...s, faculty_ids, theme_ids: keepThemes(s.theme_ids, themes, faculty_ids) };
+    });
+  const toggleTheme = (id: string, on: boolean) =>
+    update((s) => ({ ...s, theme_ids: on ? [...s.theme_ids.filter((x) => x !== id), id] : s.theme_ids.filter((x) => x !== id) }));
 
   // ---- validation
   const validate = useCallback(
@@ -239,7 +263,7 @@ export function SubmissionForm({
         idempotency_key: s.idempotency_key || "00000000-0000-4000-8000-000000000000",
         locale,
         group_name: s.group_name,
-        theme_id: s.theme_id,
+        theme_ids: s.theme_ids,
         supervisor_name: s.supervisor_name,
         whatsapp: s.whatsapp,
         members: s.members,
@@ -278,6 +302,7 @@ export function SubmissionForm({
     [t.errors, wordLimit, settings.minTeamMembers, maxMembers],
   );
 
+  const fieldErrorText = (key: string) => errorText((errors[key] === "required" && REQUIRED_TEXT[key]) || errors[key]);
   const sortedErrors = Object.entries(errors).sort(([a], [b]) => fieldOrder(a) - fieldOrder(b));
 
   const focusSummary = () => requestAnimationFrame(() => summaryRef.current?.focus());
@@ -287,11 +312,21 @@ export function SubmissionForm({
       .map((id) => faculties.find((x) => x.id === id)?.name)
       .filter(Boolean)
       .join(locale === "ar" ? "، " : ", ");
-    const theme = themes.find((th) => th.id === s.theme_id)?.title ?? "";
+    const chosen = themes.filter((th) => s.theme_ids.includes(th.id));
     const rows: SummaryRow[] = [
       { label: f.groupName, value: s.group_name },
       { label: kind === "abstract" ? f.faculty : f.faculties, value: facultyNames },
-      { label: kind === "abstract" ? f.theme : f.themeProject, value: theme },
+      {
+        label: f.themes,
+        text: chosen.map((th) => th.title).join(" | "),
+        value: (
+          <ul className="list-disc space-y-1 ps-4">
+            {chosen.map((th) => (
+              <li key={th.id}>{th.title}</li>
+            ))}
+          </ul>
+        ),
+      },
     ];
     if (kind === "project") {
       rows.push({ label: f.projectTitle, value: s.title });
@@ -347,7 +382,7 @@ export function SubmissionForm({
         idempotency_key: current.idempotency_key,
         locale,
         group_name: current.group_name,
-        theme_id: current.theme_id,
+        theme_ids: current.theme_ids,
         supervisor_name: current.supervisor_name,
         whatsapp: current.whatsapp,
         members: current.members,
@@ -463,13 +498,13 @@ export function SubmissionForm({
               {sortedErrors.length === 1 ? t.forms.errorSummaryOne : format(t.forms.errorSummary, { n: sortedErrors.length })}
             </p>
             <ul className="mt-3 list-inside list-disc space-y-1 text-sm text-danger-700">
-              {sortedErrors.map(([key, code]) => (
+              {sortedErrors.map(([key]) => (
                 <li key={key}>
                   {key === "form" ? (
-                    errorText(code)
+                    fieldErrorText(key)
                   ) : (
                     <a href={`#${fieldId(key)}`} className="underline underline-offset-2">
-                      {errorText(code)}
+                      {fieldErrorText(key)}
                     </a>
                   )}
                 </li>
@@ -487,7 +522,7 @@ export function SubmissionForm({
         </label>
       </div>
 
-      {/* 1. Faculty & theme */}
+      {/* 1. Faculty & themes */}
       <Section title={kind === "abstract" ? t.forms.sections.faculty : t.forms.sections.faculties} step={1}>
         <div className="mb-6">
           <TextField
@@ -514,25 +549,14 @@ export function SubmissionForm({
             {faculties.map((fac) => {
               const checked = kind === "abstract" ? state.faculty_id === fac.id : state.faculty_ids.includes(fac.id);
               return (
-                <label
-                  key={fac.id}
-                  className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border-[1.5px] px-3 py-2.5 text-sm transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-accent-500 ${
-                    checked ? "border-brand-700 bg-brand-50 font-medium text-brand-900" : "border-line bg-white hover:border-brand-200"
-                  }`}
-                >
+                <label key={fac.id} className={`min-h-14 items-center ${choiceClass(checked)}`}>
                   <input
                     type={kind === "abstract" ? "radio" : "checkbox"}
                     name={kind === "abstract" ? "faculty" : "faculties"}
                     value={fac.id}
                     checked={checked}
                     className="size-4 shrink-0 accent-brand-700"
-                    onChange={(ev) => {
-                      if (kind === "abstract") selectFaculties([fac.id]);
-                      else
-                        selectFaculties(
-                          ev.target.checked ? [...state.faculty_ids, fac.id] : state.faculty_ids.filter((x) => x !== fac.id),
-                        );
-                    }}
+                    onChange={(ev) => (kind === "abstract" ? selectFaculty(fac.id) : toggleFaculty(fac.id, ev.target.checked))}
                   />
                   <FacultyIcon name={fac.icon} className="size-5 shrink-0 text-brand-700" strokeWidth={1.6} />
                   <span className="leading-snug">{fac.name}</span>
@@ -542,42 +566,55 @@ export function SubmissionForm({
           </div>
           {errors[kind === "abstract" ? "faculty_id" : "faculty_ids"] && (
             <FieldError id={`err-${kind === "abstract" ? "faculty_id" : "faculty_ids"}`}>
-              {errorText(errors[kind === "abstract" ? "faculty_id" : "faculty_ids"])}
+              {fieldErrorText(kind === "abstract" ? "faculty_id" : "faculty_ids")}
             </FieldError>
           )}
         </fieldset>
 
-        <div className="mt-6">
-          <label htmlFor={fieldId("theme_id")} className="field-label">
-            {kind === "abstract" ? f.theme : f.themeProject}
+        <fieldset id={fieldId("theme_ids")} tabIndex={-1} className="mt-8 outline-none" aria-describedby={describe("theme_ids", true)}>
+          <legend className="field-label">
+            {f.themes}
             {req}
-          </label>
-          <select
-            id={fieldId("theme_id")}
-            className="input"
-            value={state.theme_id}
-            onChange={(ev) => set("theme_id", ev.target.value)}
-            aria-invalid={errors.theme_id ? true : undefined}
-            aria-describedby={describe("theme_id", true)}
-          >
-            <option value="">{f.themePlaceholder}</option>
+          </legend>
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <p id="hint-theme_ids" className="field-hint mt-0">
+              {themeGroups.length === 0
+                ? kind === "abstract" ? f.themesSelectFaculty : f.themesSelectFaculties
+                : kind === "abstract" ? f.themesHint : f.themesHintProject}
+            </p>
+            <p className="text-sm font-medium text-brand-700 tabular-nums" aria-live="polite" data-testid="theme-count">
+              {themeGroups.length > 0 && format(f.themesSelected, { n: state.theme_ids.length })}
+            </p>
+          </div>
+          <div className="space-y-5">
             {themeGroups.map((g) => (
-              <optgroup key={g.label} label={g.label}>
-                {g.options.map((th) => (
-                  <option key={th.id} value={th.id}>
-                    {th.title}
-                  </option>
-                ))}
-              </optgroup>
+              <div key={g.id} role="group" aria-labelledby={`themes-${g.id}`} data-testid="theme-group">
+                <p id={`themes-${g.id}`} className="mb-2 text-sm font-semibold text-brand-900">
+                  {g.name}
+                </p>
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                  {g.themes.map((th) => {
+                    const checked = state.theme_ids.includes(th.id);
+                    return (
+                      <label key={th.id} className={`min-h-12 items-start ${choiceClass(checked)}`}>
+                        <input
+                          type="checkbox"
+                          name="themes"
+                          value={th.id}
+                          checked={checked}
+                          className="mt-0.5 size-4 shrink-0 accent-brand-700"
+                          onChange={(ev) => toggleTheme(th.id, ev.target.checked)}
+                        />
+                        <span className="leading-snug">{th.title}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
             ))}
-          </select>
-          {selectedFacultyIds.length === 0 && (
-            <span id="hint-theme_id" className="field-hint">
-              {kind === "abstract" ? f.themeHintSelectFaculty : f.themeHintProjectSelectFaculty}
-            </span>
-          )}
-          {errors.theme_id && <FieldError id="err-theme_id">{errorText(errors.theme_id)}</FieldError>}
-        </div>
+          </div>
+          {errors.theme_ids && <FieldError id="err-theme_ids">{fieldErrorText("theme_ids")}</FieldError>}
+        </fieldset>
       </Section>
 
       {/* 2. Abstract or project details */}

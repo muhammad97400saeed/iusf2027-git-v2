@@ -151,12 +151,7 @@ export function SiteFooter({
         </div>
       </div>
       <div className="border-t border-brand-800">
-        <div className="container-page flex flex-col gap-2 py-5 text-xs text-brand-200 sm:flex-row sm:items-center sm:justify-between">
-          <p>{format(t.footer.rights, { year: new Date().getFullYear() })}</p>
-          <Link href={`${home}/admin`} className="hover:text-white">
-            {t.footer.admin}
-          </Link>
-        </div>
+        <p className="container-page py-5 text-xs text-brand-200">{format(t.footer.rights, { year: new Date().getFullYear() })}</p>
       </div>
     </footer>
   );

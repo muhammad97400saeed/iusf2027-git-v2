@@ -8,7 +8,7 @@ function intlLocale(locale: Locale) {
 }
 
 function parseDateOnly(value: string): Date {
-  // "2027-04-19" -> noon UTC to avoid any time-zone day shift.
+  // "2027-04-20" -> noon UTC to avoid any time-zone day shift.
   return new Date(`${value.slice(0, 10)}T12:00:00Z`);
 }
 
@@ -34,7 +34,7 @@ export function formatDateRange(start: string | null, end: string | null, locale
   return fmt.formatRange(parseDateOnly(start), parseDateOnly(end));
 }
 
-/** Deadline date shown in conference (Cairo) time, e.g. "1 February 2027". */
+/** Deadline date shown in conference (Cairo) time, e.g. "20 March 2027". */
 export function formatDeadline(value: string | null, locale: Locale, withTime = false): string {
   if (!value) return "";
   return new Intl.DateTimeFormat(intlLocale(locale), {
@@ -75,13 +75,13 @@ export function isPast(deadline: string | null, now: Date = new Date()): boolean
   return Boolean(deadline && new Date(deadline).getTime() < now.getTime());
 }
 
-/** "2027-04-19" as the Date that Prisma stores in a date column, or null if there is no such day. */
+/** "2027-04-20" as the Date that Prisma stores in a date column, or null if there is no such day. */
 export function toDbDate(value: string): Date | null {
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && fromDbDate(date) === value ? date : null;
 }
 
-/** A date column read by Prisma (midnight UTC) as "2027-04-19". */
+/** A date column read by Prisma (midnight UTC) as "2027-04-20". */
 export function fromDbDate(value: Date | null): string | null {
   return value ? value.toISOString().slice(0, 10) : null;
 }

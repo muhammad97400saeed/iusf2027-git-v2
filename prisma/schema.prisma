@@ -54,9 +54,11 @@ model Faculty {
   created_at       DateTime @default(now()) @db.Timestamptz(6)
   updated_at       DateTime @default(now()) @db.Timestamptz(6)
 
-  themes    Theme[]
-  abstracts AbstractSubmission[]
-  projects  ProjectFaculty[]
+  themes         Theme[]
+  abstracts      AbstractSubmission[]
+  projects       ProjectFaculty[]
+  assigned_users AdminUser[]
+  viewers        AdminUserFaculty[]
 
   @@map("faculties")
 }
@@ -79,9 +81,11 @@ model Theme {
   created_at     DateTime @default(now()) @db.Timestamptz(6)
   updated_at     DateTime @default(now()) @db.Timestamptz(6)
 
-  faculty   Faculty?             @relation(fields: [faculty_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  abstracts AbstractSubmission[]
-  projects  ProjectSubmission[]
+  faculty         Faculty?             @relation(fields: [faculty_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  abstracts       AbstractTheme[]
+  projects        ProjectTheme[]
+  main_of         AbstractSubmission[]
+  main_of_project ProjectSubmission[]
 
   @@map("themes")
 }
@@ -195,6 +199,7 @@ model AbstractSubmission {
   reference_code    String           @unique
   team_id           String           @unique @db.Uuid
   faculty_id        String           @db.Uuid
+  /// The first of `themes`.
   theme_id          String           @db.Uuid
   abstract_text     String
   word_count        Int
@@ -212,17 +217,31 @@ model AbstractSubmission {
   /// auth.users.id of the student, when student accounts are on.
   submitted_by      String?          @db.Uuid
 
-  team    Team    @relation(fields: [team_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  faculty Faculty @relation(fields: [faculty_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  theme   Theme   @relation(fields: [theme_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  team    Team            @relation(fields: [team_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  faculty Faculty         @relation(fields: [faculty_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  theme   Theme           @relation(fields: [theme_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  themes  AbstractTheme[]
 
   @@map("abstract_submissions")
+}
+
+/// All themes of an abstract; each one belongs to its faculty.
+model AbstractTheme {
+  abstract_id String @db.Uuid
+  theme_id    String @db.Uuid
+
+  abstract AbstractSubmission @relation(fields: [abstract_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  theme    Theme              @relation(fields: [theme_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([abstract_id, theme_id])
+  @@map("abstract_themes")
 }
 
 model ProjectSubmission {
   id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   reference_code    String           @unique
   team_id           String           @unique @db.Uuid
+  /// The first of `themes`.
   theme_id          String           @db.Uuid
   title             String
   description       String
@@ -246,8 +265,21 @@ model ProjectSubmission {
   team      Team             @relation(fields: [team_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
   theme     Theme            @relation(fields: [theme_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
   faculties ProjectFaculty[]
+  themes    ProjectTheme[]
 
   @@map("project_submissions")
+}
+
+/// All themes of a project; each one belongs to one of its faculties.
+model ProjectTheme {
+  project_id String @db.Uuid
+  theme_id   String @db.Uuid
+
+  project ProjectSubmission @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  theme   Theme             @relation(fields: [theme_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([project_id, theme_id])
+  @@map("project_themes")
 }
 
 model ProjectFaculty {
@@ -317,12 +349,31 @@ model AdminUser {
   created_by           String?   @db.Uuid
   must_change_password Boolean   @default(false)
   last_sign_in_at      DateTime? @db.Timestamptz(6)
+  /// The faculty this person belongs to. Information only: gives no access.
+  assigned_faculty_id  String?   @db.Uuid
 
-  admin_role  AdminRole              @relation(fields: [role], references: [key], onDelete: Restrict, onUpdate: Cascade)
-  assignments SubmissionAssignment[]
-  reviews     SubmissionReview[]
+  admin_role        AdminRole              @relation(fields: [role], references: [key], onDelete: Restrict, onUpdate: Cascade)
+  assigned_faculty  Faculty?               @relation(fields: [assigned_faculty_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  allowed_faculties AdminUserFaculty[]
+  assignments       SubmissionAssignment[]
+  reviews           SubmissionReview[]
 
   @@map("admin_users")
+}
+
+/// Faculties whose submissions an admin may see (super admins see all).
+/// Written only by admin_save_user().
+model AdminUserFaculty {
+  user_id    String   @db.Uuid
+  faculty_id String   @db.Uuid
+  granted_by String?  @db.Uuid
+  granted_at DateTime @default(now()) @db.Timestamptz(6)
+
+  user    AdminUser @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+  faculty Faculty   @relation(fields: [faculty_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([user_id, faculty_id])
+  @@map("admin_user_faculties")
 }
 
 model AdminRole {

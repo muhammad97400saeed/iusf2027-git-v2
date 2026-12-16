@@ -22,7 +22,10 @@ export async function FormPage({
   facultySlug?: string;
 }) {
   const t = getDictionary(locale);
-  const [settings, faculties, themes, content] = await Promise.all([getSettings(), getFaculties(), getThemes(), getContent()]);
+  const [settings, allFaculties, allThemes, content] = await Promise.all([getSettings(), getFaculties(), getThemes(), getContent()]);
+  // Every submission needs a theme of its faculties, so the form offers only faculties that have some.
+  const themes = allThemes.flatMap((th) => (th.faculty_id ? [{ id: th.id, faculty_id: th.faculty_id, title: pick(th, "title", locale) }] : []));
+  const faculties = allFaculties.filter((f) => themes.some((th) => th.faculty_id === f.id));
   const deadline = kind === "abstract" ? settings.abstract_deadline : settings.project_deadline ?? settings.abstract_deadline;
   const closed = !settings.submissions_open || isPast(deadline);
   const preselect = facultySlug ? faculties.find((f) => f.slug === facultySlug)?.id ?? null : null;
@@ -85,7 +88,7 @@ export async function FormPage({
               shortName: pick(f, "short_name", locale) || pick(f, "name", locale),
               icon: f.icon,
             }))}
-            themes={themes.map((th) => ({ id: th.id, faculty_id: th.faculty_id, title: pick(th, "title", locale) }))}
+            themes={themes}
             preselectFacultyId={preselect}
             intro={contentText(content, kind === "abstract" ? "form.abstract_intro" : "form.project_intro", locale, settings)}
             nextSteps={contentText(content, "confirmation.next_steps", locale, settings)}

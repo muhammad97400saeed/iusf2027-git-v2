@@ -87,6 +87,7 @@ export default async function ReportsPage({ params }: { params: Promise<{ locale
         </Card>
 
         <Card id="themes" title={t.themes}>
+          <p className="mb-3 text-sm text-muted">{t.themesNote}</p>
           <Table
             caption={t.themes}
             numericFrom={2}

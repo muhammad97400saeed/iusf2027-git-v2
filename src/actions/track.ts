@@ -5,7 +5,7 @@ import { dbError } from "@/lib/db/errors";
 import { callFunction } from "@/lib/db/functions";
 import { databaseUrl } from "@/lib/env";
 import { clientIp, overLimit } from "@/lib/security";
-import type { SubmissionStatus } from "@/lib/data/types";
+import type { SubmissionStatus, SubmissionTheme } from "@/lib/data/types";
 
 export interface TrackedSubmission {
   type: "abstract" | "project";
@@ -17,7 +17,7 @@ export interface TrackedSubmission {
   title: string | null;
   team_message: string | null;
   member_count: number;
-  theme: { title_en: string; title_ar: string };
+  themes: SubmissionTheme[];
   faculties: { name_en: string; name_ar: string }[];
   timeline: { status: SubmissionStatus; at: string }[];
 }

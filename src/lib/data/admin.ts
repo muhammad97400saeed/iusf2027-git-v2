@@ -2,7 +2,7 @@ import "server-only";
 import type { Db } from "@/lib/db";
 import { dbError } from "@/lib/db/errors";
 import { callFunction } from "@/lib/db/functions";
-import type { ReviewRecommendation, SubmissionStatus } from "./types";
+import type { ReviewRecommendation, SubmissionStatus, SubmissionTheme } from "./types";
 
 export type SubmissionType = "abstract" | "project";
 
@@ -32,7 +32,7 @@ export interface SubmissionRow {
   video_url?: string | null;
   github_url?: string | null;
   faculties: { id: string; name_en: string; name_ar: string }[];
-  theme: { id: string; title_en: string; title_ar: string; is_conference: boolean };
+  themes: SubmissionTheme[];
   leader: { student_id: string; full_name: string } | null;
   member_count: number;
   members?: { student_id: string; full_name: string; is_leader: boolean }[] | null;
@@ -69,6 +69,8 @@ export interface ReviewerOption {
   name: string;
   email: string;
   role: string;
+  /** Faculties whose submissions this reviewer may see. */
+  faculty_ids: string[];
   open: number;
 }
 

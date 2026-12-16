@@ -13,8 +13,11 @@ import { done, failed, int, localeOf, str, type ActionState } from "@/lib/action
 const UUID = /^[0-9a-f-]{36}$/i;
 const typeOf = (form: FormData) => (str(form, "type") === "project" ? "project" : "abstract");
 const idsOf = (form: FormData) => form.getAll("ids").map(String).filter((id) => UUID.test(id)).slice(0, 500);
-const problem = (t: ReturnType<typeof getDictionary>["admin"], e: unknown) =>
-  dbError("submissions", e).code === "42501" ? t.errors.forbidden : t.errors.generic;
+const problem = (t: ReturnType<typeof getDictionary>["admin"], e: unknown) => {
+  const { code, message } = dbError("submissions", e);
+  if (/no access to this faculty/.test(message)) return t.submissions.reviewerNoAccess;
+  return code === "42501" ? t.errors.forbidden : t.errors.generic;
+};
 
 export async function setStatus(_prev: ActionState, form: FormData): Promise<ActionState> {
   const locale = localeOf(form);
