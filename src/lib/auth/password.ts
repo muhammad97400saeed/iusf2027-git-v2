@@ -1,12 +1,12 @@
 /** Password rules for admin accounts (also configure the same minimum in Supabase Auth). */
-export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MIN_LENGTH = 6; // Supabase Auth refuses anything shorter
 export const PASSWORD_MAX_LENGTH = 72; // bcrypt limit used by Supabase Auth
 
 export type PasswordProblem = "too_short" | "too_long" | "too_simple" | "contains_email" | "mismatch";
 
 /**
  * Returns the first problem with a new password, or null when it is acceptable.
- * Requires 12+ characters with at least three of: lower case, upper case,
+ * Requires 6+ characters with at least three of: lower case, upper case,
  * digits, symbols — and it must not contain the account's email name.
  */
 export function checkPassword(password: string, confirm: string, email?: string | null): PasswordProblem | null {

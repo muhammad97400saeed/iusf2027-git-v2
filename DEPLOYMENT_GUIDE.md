@@ -273,7 +273,7 @@ Supabase's built-in mailer is rate-limited and meant for testing. 🌐 **Authent
 
 | Setting | Recommended |
 |---|---|
-| Minimum password length | **12** (the app enforces 12+ characters mixing three of: lower case, capitals, digits, symbols) |
+| Minimum password length | **6**, the lowest Supabase allows (the app enforces 6+ characters mixing three of: lower case, capitals, digits, symbols) |
 | Password requirements | *Lowercase, uppercase letters, digits* |
 | Leaked password protection | **On** (Pro plan) |
 | Secure password change | **On** — Supabase then asks for a recent sign-in before a password change; the *My account* page also always asks for the current password |
@@ -294,7 +294,7 @@ No credentials are built into the code. Choose **one** way:
 **A — One-time setup page (recommended, no terminal):**
 1. Generate a token (§3) and add `ADMIN_SETUP_TOKEN` to Vercel (Production only, mark *Sensitive*), then **Redeploy**.
 2. Open `https://your-site/en/admin/setup`. The page exists only while the token is set **and** no active Super Admin exists — otherwise it answers *404*.
-3. Enter the token, your name, e-mail and a password (12+ characters). You are signed in as Super Admin.
+3. Enter the token, your name, e-mail and a password (6+ characters; longer is safer). You are signed in as Super Admin.
 4. 🌐 Vercel → delete `ADMIN_SETUP_TOKEN` → **Redeploy**. (Even if you forget, the page stays closed while a Super Admin exists. It allows 5 attempts per hour per network and compares the token in constant time.)
 
 **B — Script** (💻 Terminal, with `.env.local` pointing at the **production** project):

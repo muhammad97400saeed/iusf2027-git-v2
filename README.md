@@ -23,7 +23,7 @@ npm ci
 cp .env.example .env.local        # fill in your Supabase URL, keys and database connection strings
 npm run db:setup                   # tables, access rules and functions (DEPLOYMENT_GUIDE.md §5)
 npm run db:seed                    # initial settings, faculties, themes, committee and texts
-npm run admin:create -- --email you@example.com --password 'At-least-12-chars' --name "Your Name" --role super_admin
+npm run admin:create -- --email you@example.com --password 'a-strong-password' --name "Your Name" --role super_admin
 #   (or set ADMIN_SETUP_TOKEN and open /en/admin/setup — DEPLOYMENT_GUIDE.md §6.5)
 npm run dev                        # http://localhost:3000
 ```

@@ -5,12 +5,13 @@ import { PERMISSIONS, RESERVED_PERMISSIONS, SYSTEM_ROLES, isPermission } from "@
 import { readFileSync } from "node:fs";
 
 describe("password policy", () => {
-  it("accepts a long password mixing three character classes", () => {
+  it("accepts a password of 6 or more characters mixing three character classes", () => {
     expect(checkPassword("Forum-2027-review", "Forum-2027-review", "dr.salma@iu.edu.eg")).toBeNull();
     expect(checkPassword("correct horse battery 9", "correct horse battery 9")).toBeNull();
+    expect(checkPassword("Abc-12", "Abc-12")).toBeNull(); // the shortest allowed
   });
   it("rejects short, simple, email-based and mismatched passwords", () => {
-    expect(checkPassword("Short-1", "Short-1")).toBe("too_short");
+    expect(checkPassword("Ab-12", "Ab-12")).toBe("too_short");
     expect(checkPassword("alllowercaseletters", "alllowercaseletters")).toBe("too_simple");
     expect(checkPassword("aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa")).toBe("too_simple");
     expect(checkPassword("Salma.Hassan-2027", "Salma.Hassan-2027", "salma.hassan@iu.edu.eg")).toBe("contains_email");

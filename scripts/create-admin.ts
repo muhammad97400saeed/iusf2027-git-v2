@@ -12,6 +12,7 @@
  */
 import { parseArgs } from "node:util";
 import { createClient } from "@supabase/supabase-js";
+import { PASSWORD_MIN_LENGTH } from "../src/lib/auth/password";
 import { createPrismaClient } from "../src/lib/db/client";
 
 const { values } = parseArgs({
@@ -35,8 +36,8 @@ async function main() {
   if (!url || !key || !databaseUrl) {
     stop("Missing NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY or DATABASE_URL in .env.local");
   }
-  if (!values.email || !values.password || values.password.length < 12) {
-    stop("Usage: --email <email> --password <at least 12 characters> [--name <name>] [--role super_admin|conference_admin|reviewer|read_only]");
+  if (!values.email || !values.password || values.password.length < PASSWORD_MIN_LENGTH) {
+    stop(`Usage: --email <email> --password <at least ${PASSWORD_MIN_LENGTH} characters> [--name <name>] [--role super_admin|conference_admin|reviewer|read_only]`);
   }
   if (!/^[a-z][a-z0-9_]{1,40}$/.test(values.role)) {
     stop("Role must be a role key such as super_admin, conference_admin, reviewer or read_only");
