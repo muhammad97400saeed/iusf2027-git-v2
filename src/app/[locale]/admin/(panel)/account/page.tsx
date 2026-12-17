@@ -58,7 +58,7 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
                   : admin.allowed_faculties
                       .filter((f) => partners.includes(f.id))
                       .map((f) => pick(f, "name", locale))
-                      .join(locale === "ar" ? "، " : ", ") || t.users.allowedNone}
+                      .join(locale === "ar" ? "، " : ", ") || (admin.assigned_faculty ? t.users.allowedNone : t.users.allowedNeedsAssigned)}
               </dd>
             </div>
           </dl>

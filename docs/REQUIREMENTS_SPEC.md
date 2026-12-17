@@ -9,7 +9,7 @@
 | Faculty themes | the university's final theme document (`مؤتمر الطلاب.docx`, Arabic): 40 themes, see §4.6 | 23 themes from photographed sheets |
 | Themes in the forms | one or more, checkboxes, only themes of the chosen faculties | one theme, or a conference theme |
 | Second form | **Joint Collaborative Project** — المشروع التعاوني المشترك | Submit a project |
-| Admins | assigned faculty (one) and allowed faculties (several); they see only joint projects of the assigned faculty and at least one other allowed faculty (changed on 17 December 2026) | every admin saw every faculty |
+| Admins | assigned faculty (one) and allowed faculties (several); they see abstracts and projects of the assigned faculty, and its joint projects with at least one allowed faculty (changed on 17 December 2026) | every admin saw every faculty |
 | Admin link | **Sign in** at the top of every page | in the footer |
 
 The four conference themes stay on the homepage as the frame of the forum. They can no longer be chosen in a form; submissions that already have one keep it.

@@ -7,7 +7,6 @@ import { Input, Select, Textarea } from "./Fields";
 import { createAdmin, updateAdmin } from "@/actions/admin/users";
 import { createRole, deleteRole, saveRole } from "@/actions/admin/roles";
 import { changePassword } from "@/actions/admin/auth";
-import { partnerFaculties } from "@/lib/auth/faculty-access";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/auth/password";
 import { format, pick } from "@/lib/i18n/config";
 import type { ActionState } from "@/lib/action-state";
@@ -109,7 +108,7 @@ function AccessFields({
   const [own, setOwn] = useState(assigned ?? "");
   const boxes = useRef<HTMLDivElement>(null);
   const tickAll = (on: boolean) => boxes.current?.querySelectorAll("input").forEach((box) => (box.checked = on && !box.disabled));
-  // The assigned faculty is always part of the rule, so it can't be one of the allowed ones too.
+  // The assigned faculty is always visible, so it can't be one of the allowed ones too.
   const changeOwn = (id: string) => {
     setOwn(id);
     boxes.current?.querySelectorAll("input").forEach((box) => {
@@ -225,7 +224,6 @@ export function UsersManager({
               const self = user.user_id === currentUserId;
               const open = editing === user.user_id;
               const allowed = facultyNames(user.allowed_faculty_ids.filter((id) => id !== user.assigned_faculty_id));
-              const partners = partnerFaculties({ assignedFacultyId: user.assigned_faculty_id, allowedFacultyIds: user.allowed_faculty_ids });
               return (
                 <Fragment key={user.user_id}>
                 <tr className={`align-top ${open ? "" : "border-b border-line last:border-0"}`}>
@@ -241,10 +239,8 @@ export function UsersManager({
                       u.allowedAll
                     ) : (
                       <>
-                        {allowed}
-                        {partners.length === 0 && (
-                          <span className="block font-medium text-accent-700">{allowed ? u.allowedNeedsAssigned : u.allowedNone}</span>
-                        )}
+                        {allowed || (user.assigned_faculty_id && u.allowedNone)}
+                        {!user.assigned_faculty_id && <span className="block font-medium text-accent-700">{u.allowedNeedsAssigned}</span>}
                       </>
                     )}
                   </td>

@@ -45,7 +45,7 @@ beforeAll(async () => {
        ($5, 'readOnly@test.local', 'read_only', true)`,
     [users.superAdmin, users.editor, users.reviewer, users.inactive, users.readOnly],
   );
-  // Computers & IT, with every faculty allowed: they see all joint projects of that faculty.
+  // Computers & IT, with every faculty allowed: they see its abstracts and all its projects.
   // "access by faculty" below tests the limits.
   await db.query("update public.admin_users set assigned_faculty_id = $1 where role <> 'super_admin'", [FACULTY.cs]);
   await db.query(
@@ -755,7 +755,7 @@ describe("review workflow: assignments, evaluations, decisions", () => {
 });
 
 // ---------------------------------------------------------------------------
-describe("access by faculty: only joint projects shared with the assigned faculty", () => {
+describe("access by faculty: the own faculty, and joint projects with allowed faculties", () => {
   const people = {
     eng: randomUUID(), // conference admin: assigned Engineering, allowed Computers & IT
     noPartner: randomUUID(), // assigned Engineering, allowed nothing else
@@ -816,7 +816,13 @@ describe("access by faculty: only joint projects shared with the assigned facult
   // [allowed faculties, project, may see it]; the assigned faculty is always Engineering
   it.each<[string, string[], Combination, boolean]>([
     ["joint project of both faculties", [cs], "eng+cs", true],
-    ["project of the assigned faculty only", [cs], "eng", false],
+    ["project of the assigned faculty only", [cs], "eng", true],
+    ["project of the assigned faculty only, nothing allowed", [], "eng", true],
+    ["joint project, nothing allowed", [], "eng+cs", false],
+    ["own project, two allowed faculties", [cs, pt], "eng", true],
+    ["both and a third faculty, two allowed", [cs, pt], "eng+cs+pharmacy", true],
+    ["faculty that is not allowed, two allowed", [cs, pt], "eng+pharmacy", false],
+    ["single project of the first allowed faculty, two allowed", [cs, pt], "cs", false],
     ["project of the allowed faculty only", [cs], "cs", false],
     ["joint project without the assigned faculty", [cs], "cs+pt", false],
     ["joint project with a faculty that is not allowed", [cs], "eng+pharmacy", false],
@@ -827,7 +833,7 @@ describe("access by faculty: only joint projects shared with the assigned facult
     ["first of two allowed faculties", [cs, pt], "eng+cs", true],
     ["second of two allowed faculties", [cs, pt], "eng+pt", true],
     ["single project of an allowed faculty, two allowed", [cs, pt], "pt", false],
-    ["assigned faculty ticked as allowed too, its own project", [eng, cs], "eng", false],
+    ["assigned faculty ticked as allowed too, its own project", [eng, cs], "eng", true],
     ["only the assigned faculty ticked", [eng], "eng+cs", false],
   ])("%s", async (_name, allowed, key, expected) => {
     for (const role of ["conference_admin", "read_only"]) {
@@ -839,7 +845,7 @@ describe("access by faculty: only joint projects shared with the assigned facult
   });
 
   it("the same list for every role; other permissions stay as they are", async () => {
-    expect(await visible(people.eng)).toEqual(["eng+cs", "eng+cs+pharmacy"]);
+    expect(await visible(people.eng)).toEqual(["eng", "eng+cs", "eng+cs+pharmacy"]);
     expect(await visible(users.superAdmin)).toEqual(Object.keys(combinations));
     const list = await adminCall(people.eng, all("project"));
     expect(list.total).toBe(list.rows.length); // the total does not give away hidden ones
@@ -848,11 +854,22 @@ describe("access by faculty: only joint projects shared with the assigned facult
     expect(me.permissions).toContain("submissions.decide");
   });
 
-  it("no abstracts, neither of the assigned nor of the allowed faculty; Super Admins see them all", async () => {
-    for (const user of [people.eng, people.noPartner, people.noAssigned, users.editor, users.readOnly]) {
-      expect(await adminCall(user, all("abstract"))).toMatchObject({ total: 0, rows: [] });
-      for (const a of Object.values(abstracts)) expect(await open(user, "abstract", a.id)).toBeNull();
+  it("abstracts of the assigned faculty, whatever is allowed; never of an allowed one; Super Admins see them all", async () => {
+    for (const [user, own, other] of [
+      [people.eng, "eng", "cs"], [people.noPartner, "eng", "cs"], [users.editor, "cs", "eng"], [users.readOnly, "cs", "eng"],
+    ] as [string, "eng" | "cs", "eng" | "cs"][]) {
+      const list = await adminCall(user, all("abstract"));
+      expect(list.total).toBe(list.rows.length);
+      expect(list.rows.every((r: any) => r.faculties.length === 1 && r.faculties[0].id === FACULTY[own])).toBe(true);
+      expect(list.rows.map((r: any) => r.id)).toContain(abstracts[own].id);
+      expect(await open(user, "abstract", abstracts[own].id)).toMatchObject({ id: abstracts[own].id });
+      expect(await open(user, "abstract", abstracts[other].id)).toBeNull();
+      expect(await ids(user, "select public.admin_list_submissions('abstract', $1) r", [abstracts[own].reference_code])).toEqual([abstracts[own].id]);
+      expect(await ids(user, "select public.admin_list_submissions('abstract', $1) r", [abstracts[other].reference_code])).toEqual([]);
+      expect(await ids(user, "select public.admin_list_submissions('abstract', null, $1) r", [FACULTY[other]])).toEqual([]);
     }
+    expect(await adminCall(people.noAssigned, all("abstract"))).toMatchObject({ total: 0, rows: [] });
+    for (const a of Object.values(abstracts)) expect(await open(people.noAssigned, "abstract", a.id)).toBeNull();
     const everything = await ids(users.superAdmin, all("abstract"));
     for (const a of Object.values(abstracts)) {
       expect(everything).toContain(a.id);
@@ -860,8 +877,12 @@ describe("access by faculty: only joint projects shared with the assigned facult
     }
   });
 
-  it("one of the two faculties alone gives no access", async () => {
-    for (const user of [people.noPartner, people.noAssigned]) {
+  it("without allowed faculties the own faculty stays visible; without an assigned one nothing is", async () => {
+    expect(await visible(people.noPartner)).toEqual(["eng"]);
+    const own = await adminCall(people.noPartner, "select public.admin_dashboard_stats() r");
+    expect(own.by_faculty.map((f: any) => f.id)).toEqual([eng]);
+    expect(own.totals.abstracts).toBeGreaterThan(0);
+    for (const user of [people.noAssigned]) {
       expect(await adminCall(user, all("project"))).toMatchObject({ total: 0, rows: [] });
       for (const p of Object.values(projects)) expect(await open(user, "project", p.id)).toBeNull();
       const stats = await adminCall(user, "select public.admin_dashboard_stats() r");
@@ -870,7 +891,7 @@ describe("access by faculty: only joint projects shared with the assigned facult
   });
 
   it("parameters do not open anything else: filter, theme, status, paging, scope", async () => {
-    const hidden = (Object.keys(projects) as Combination[]).filter((k) => !["eng+cs", "eng+cs+pharmacy"].includes(k)).map((k) => projects[k].id);
+    const hidden = (Object.keys(projects) as Combination[]).filter((k) => !["eng", "eng+cs", "eng+cs+pharmacy"].includes(k)).map((k) => projects[k].id);
     for (const [sql, params] of [
       ["select public.admin_list_submissions('project', null, $1, null, null, 'newest', 5000) r", [eng]],
       ["select public.admin_list_submissions('project', null, $1, null, null, 'newest', 5000) r", [pharmacy]],
@@ -887,8 +908,9 @@ describe("access by faculty: only joint projects shared with the assigned facult
     // page by page: exactly the visible ones
     const first = await adminCall(people.eng, "select public.admin_list_submissions('project', 'scenario', null, null, null, 'oldest', 1, 0) r");
     const second = await adminCall(people.eng, "select public.admin_list_submissions('project', 'scenario', null, null, null, 'oldest', 1, 1) r");
-    expect([first.total, second.total]).toEqual([2, 2]);
-    expect([first.rows[0].id, second.rows[0].id].sort()).toEqual([projects["eng+cs"].id, projects["eng+cs+pharmacy"].id].sort());
+    const third = await adminCall(people.eng, "select public.admin_list_submissions('project', 'scenario', null, null, null, 'oldest', 1, 2) r");
+    expect([first.total, second.total, third.total]).toEqual([3, 3, 3]);
+    expect([first, second, third].map((p) => p.rows[0].id).sort()).toEqual([projects.eng.id, projects["eng+cs"].id, projects["eng+cs+pharmacy"].id].sort());
   });
 
   it("direct queries on the tables and helper functions are refused for every admin", async () => {
@@ -911,11 +933,11 @@ describe("access by faculty: only joint projects shared with the assigned facult
   });
 
   it("nothing else can be changed, also in a mixed selection", async () => {
-    const ok = projects["eng+cs"].id, no = projects["eng"].id;
+    const ok = projects["eng+cs"].id, no = projects["cs"].id;
     for (const [sql, params] of [
       ["select public.admin_set_status('project', array[$1]::uuid[], 'accepted')", [no]],
       ["select public.admin_set_status('project', $1::uuid[], 'accepted')", [[ok, no]]],
-      ["select public.admin_set_status('abstract', array[$1]::uuid[], 'accepted')", [abstracts.eng.id]],
+      ["select public.admin_set_status('abstract', array[$1]::uuid[], 'accepted')", [abstracts.cs.id]],
       ["select public.admin_set_notes('project', $1, 'x')", [no]],
       ["select public.admin_set_team_message('project', $1, 'x')", [projects["cs+pt"].id]],
       ["select public.admin_assign_reviewer('project', array[$1]::uuid[], $2)", [no, people.engReviewer]],
@@ -926,39 +948,44 @@ describe("access by faculty: only joint projects shared with the assigned facult
     const { rows } = await db.query("select distinct status, admin_notes, team_message from public.project_submissions where id = any ($1)", [Object.values(projects).map((p) => p.id)]);
     expect(rows).toEqual([{ status: "submitted", admin_notes: null, team_message: null }]);
     expect(await adminCall(people.eng, "select public.admin_set_status('project', array[$1]::uuid[], 'under_review') r", [ok])).toBe(1);
+    expect(await adminCall(people.eng, "select public.admin_set_status('abstract', array[$1]::uuid[], 'under_review') r", [abstracts.eng.id])).toBe(1);
   });
 
   it("deleting needs the access as well as the permission", async () => {
     await db.query("insert into public.role_permissions (role_key, permission_key) values ('conference_admin', 'submissions.delete')");
     try {
-      await expectPgError(asRole(db, "authenticated", people.eng, (q) => q("select public.admin_delete_submission('project', $1)", [projects.eng.id])), "42501");
-      await expectPgError(asRole(db, "authenticated", people.eng, (q) => q("select public.admin_delete_submission('abstract', $1)", [abstracts.eng.id])), "42501");
+      await expectPgError(asRole(db, "authenticated", people.eng, (q) => q("select public.admin_delete_submission('project', $1)", [projects.cs.id])), "42501");
+      await expectPgError(asRole(db, "authenticated", people.eng, (q) => q("select public.admin_delete_submission('abstract', $1)", [abstracts.cs.id])), "42501");
       expect(await adminCall(people.eng, "select public.admin_delete_submission('project', $1) r", [projects["eng+cs"].id])).toBe(true); // rolled back
     } finally {
       await db.query("delete from public.role_permissions where role_key = 'conference_admin' and permission_key = 'submissions.delete'");
     }
   });
 
-  it("exports, statistics and reports cover only the visible projects", async () => {
+  it("exports, statistics and reports cover only the visible submissions", async () => {
     const exported = await adminCall(people.eng, "select public.admin_export_submissions('project') r");
     const seen = await adminCall(people.eng, all("project"));
     expect(exported.rows.map((r: any) => r.id).sort()).toEqual(seen.rows.map((r: any) => r.id).sort());
     for (const r of exported.rows) {
       const f = r.faculties.map((x: any) => x.id);
-      expect(f.includes(eng) && f.includes(cs)).toBe(true);
+      expect(f.includes(eng) && (f.length === 1 || f.includes(cs))).toBe(true);
     }
-    expect((await adminCall(people.eng, "select public.admin_export_submissions('abstract') r")).rows).toEqual([]);
+    const abs = (await adminCall(people.eng, "select public.admin_export_submissions('abstract') r")).rows;
+    expect(abs.map((r: any) => r.id)).toContain(abstracts.eng.id);
+    expect(abs.every((r: any) => r.faculties[0].id === eng)).toBe(true);
+    expect((await adminCall(people.eng, "select public.admin_export_submissions('abstract', null, $1) r", [cs])).rows).toEqual([]);
     expect((await adminCall(people.eng, "select public.admin_export_submissions('project', null, $1) r", [pt])).rows).toEqual([]);
 
-    const n = exported.rows.length;
+    const n = exported.rows.length, a = abs.length;
+    const withCs = exported.rows.filter((r: any) => r.faculties.some((x: any) => x.id === cs)).length;
     const stats = await adminCall(people.eng, "select public.admin_dashboard_stats() r");
-    expect(stats.totals).toMatchObject({ abstracts: 0, projects: n, teams: n, faculties_total: 2, faculties_participating: 2 });
+    expect(stats.totals).toMatchObject({ abstracts: a, projects: n, teams: a + n, faculties_total: 2, faculties_participating: 2 });
     // per faculty only the visible projects are counted, not all projects of that faculty
-    expect(stats.by_faculty.map((f: any) => [f.id, f.abstracts, f.projects])).toEqual([[cs, 0, n], [eng, 0, n]]);
-    for (const k of ["eng", "cs", "cs+pt", "eng+pharmacy"] as const) expect(JSON.stringify(stats)).not.toContain(projects[k].reference_code);
+    expect(stats.by_faculty.map((f: any) => [f.id, f.abstracts, f.projects])).toEqual([[cs, 0, withCs], [eng, a, n]]);
+    for (const k of ["cs", "cs+pt", "eng+pharmacy"] as const) expect(JSON.stringify(stats)).not.toContain(projects[k].reference_code);
     const reports = await adminCall(people.eng, "select public.admin_reports() r");
     const count = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
-    expect(reports.faculty_status.map((f: any) => [f.faculty_id, count(f.abstracts), count(f.projects)])).toEqual([[cs, 0, n], [eng, 0, n]]);
+    expect(reports.faculty_status.map((f: any) => [f.faculty_id, count(f.abstracts), count(f.projects)])).toEqual([[cs, 0, withCs], [eng, a, n]]);
     expect(reports.themes.some((t: any) => t.theme_id === THEME.pt1 || t.theme_id === THEME.pharmacy2)).toBe(false);
 
     const everything = await adminCall(users.superAdmin, "select public.admin_dashboard_stats() r");
@@ -972,9 +999,9 @@ describe("access by faculty: only joint projects shared with the assigned facult
   it("reviewers need the assignment and the access, and lose a project with the faculty", async () => {
     const assign = (type: string, id: string) =>
       adminCall(users.superAdmin, "select public.admin_assign_reviewer($1, array[$2]::uuid[], $3) r", [type, id, people.engReviewer], true);
-    await expectPgError(assign("project", projects.eng.id), /no access to this submission/);
+    await expectPgError(assign("project", projects.cs.id), /no access to this submission/);
     await expectPgError(assign("project", projects["cs+pt"].id), /no access to this submission/);
-    await expectPgError(assign("abstract", abstracts.eng.id), /no access to this submission/);
+    await expectPgError(assign("abstract", abstracts.cs.id), /no access to this submission/);
     expect(await visible(people.engReviewer)).toEqual([]); // not assigned yet
     expect(await assign("project", projects["eng+cs"].id)).toBe(1);
 
@@ -988,9 +1015,12 @@ describe("access by faculty: only joint projects shared with the assigned facult
     expect(await adminCall(people.engReviewer, "select public.admin_my_overview() r")).toMatchObject({ assigned: 1, reviewed: 1, projects: 1, abstracts: 0 });
 
     await save(users.superAdmin, { user: people.engReviewer, role: "reviewer", assigned: eng, allowed: [pt] });
-    expect(await visible(people.engReviewer)).toEqual([]);
+    expect(await visible(people.engReviewer)).toEqual([]); // not even own projects without an assignment
     expect(await open(people.engReviewer, "project", projects["eng+cs"].id)).toBeNull();
     expect(await adminCall(people.engReviewer, "select public.admin_my_overview() r")).toMatchObject({ assigned: 0, reviewed: 0 });
+    // An abstract of the own faculty can be assigned and stays, whatever is allowed.
+    expect(await assign("abstract", abstracts.eng.id)).toBe(1);
+    expect(await ids(people.engReviewer, all("abstract"))).toEqual([abstracts.eng.id]);
     await expectPgError(
       asRole(db, "authenticated", people.engReviewer, (q) => q("select public.admin_save_review('project', $1, 'reject', 1, null)", [projects["eng+cs"].id])),
       "42501",
@@ -999,11 +1029,11 @@ describe("access by faculty: only joint projects shared with the assigned facult
 
   it("changes of the faculties apply at once; a deactivated account sees nothing", async () => {
     await save(users.superAdmin, { role: "read_only", assigned: eng, allowed: [cs, pharmacy] });
-    expect(await visible(people.target)).toEqual(["eng+cs", "eng+pharmacy", "eng+cs+pharmacy"]);
+    expect(await visible(people.target)).toEqual(["eng", "eng+cs", "eng+pharmacy", "eng+cs+pharmacy"]);
     await save(users.superAdmin, { role: "read_only", assigned: eng, allowed: [pharmacy] }); // one removed
-    expect(await visible(people.target)).toEqual(["eng+pharmacy", "eng+cs+pharmacy"]);
+    expect(await visible(people.target)).toEqual(["eng", "eng+pharmacy", "eng+cs+pharmacy"]);
     await save(users.superAdmin, { role: "read_only", assigned: pt, allowed: [cs] }); // another assigned faculty
-    expect(await visible(people.target)).toEqual(["cs+pt"]);
+    expect(await visible(people.target)).toEqual(["pt", "cs+pt"]);
     await save(users.superAdmin, { role: "read_only", active: false, assigned: pt, allowed: [cs] });
     await expectPgError(asRole(db, "authenticated", people.target, (q) => q(all("project"))), "42501");
     await expectPgError(open(people.target, "project", projects["cs+pt"].id), "42501");

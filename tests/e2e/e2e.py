@@ -554,7 +554,7 @@ async def t_reviewer(ctx):
         assert await page.locator(f"aside a[href='/en/admin/{href}']").count() == 0, href
     for kind in ("abstracts", "projects"):
         await page.goto(f"{BASE}/en/admin/{kind}")
-        await expect(page.locator("main")).to_contain_text("No submissions yet")
+        await expect(page.locator("main")).to_contain_text("no submissions your account can view yet")
     assert await page.locator("a:has-text('Export CSV')").count() == 0
     r = await page.request.get(f"{BASE}/api/admin/export?type=abstract&format=csv")
     assert r.status == 403
@@ -630,8 +630,12 @@ async def t_readonly(ctx):
     page = await ctx.new_page()
     await login(page, "readonly")
     await page.goto(f"{BASE}/en/admin/abstracts")
-    assert await page.locator("tbody tr").count() == 0
-    await expect(page.locator("[data-testid=faculty-scope]")).to_contain_text("Only Super Admins can see abstracts")
+    own = int(sql("select count(*) from abstract_submissions a join faculties f on f.id = a.faculty_id where f.slug = 'computers-it'"))
+    assert own >= 1 and await page.locator("tbody tr").count() == own  # every abstract of the assigned faculty, no other
+    await expect(page.locator("[data-testid=faculty-scope]")).to_contain_text("can view abstracts and projects belonging to your assigned faculty")
+    assert "Only Super Admins" not in await page.content()
+    await page.locator("table a", has_text="IUSF27-A-").first.click()
+    await expect(page.locator("main")).to_contain_text("Faculty of Computers and Information Technology")
     await page.goto(f"{BASE}/en/admin/projects")
     assert await page.locator("tbody tr").count() == 1
     await expect(page.locator("main")).to_contain_text("partly hidden")
@@ -886,10 +890,25 @@ def scenario_project(*slugs: str) -> str:
     return result["reference_code"]
 
 
-@test("Access by faculty: only joint projects of the assigned and an allowed faculty; no abstracts; nothing by address, search, filter or export")
+def scenario_abstract(slug: str) -> str:
+    """Saves an abstract of this faculty and returns its reference number."""
+    result = json.loads(sql(f"""select public.submit_abstract(jsonb_build_object(
+        'idempotency_key', gen_random_uuid(), 'locale', 'en', 'group_name', 'Scenario abstract {slug}', 'abstract', '{words(60, "finding")} {slug}',
+        'faculty_id', (select id from faculties where slug = '{slug}'),
+        'theme_ids', (select jsonb_agg(x.id) from (select th.id from themes th join faculties f on f.id = th.faculty_id
+                       where f.slug = '{slug}' and th.is_published order by th.sort_order limit 1) x),
+        'supervisor_name', 'Dr. Scenario', 'whatsapp', '+20 100 555 1234',
+        'members', jsonb_build_array(jsonb_build_object('student_id', 'SA-{slug[:3]}', 'full_name', 'Author of {slug}', 'is_leader', true))))"""))
+    assert result["ok"], (slug, result)
+    return result["reference_code"]
+
+
+@test("Access by faculty: own abstracts and projects, joint projects with allowed faculties; nothing else by address, search, filter or export")
 async def t_faculty_access(ctx):
     cs, eng, pt, pharmacy = "computers-it", "engineering", "physical-therapy", "pharmacy"
     made = {k: scenario_project(*k) for k in [(eng,), (cs,), (eng, cs), (eng, cs, pharmacy), (eng, pharmacy), (cs, pt), (eng, pt)]}
+    own_abstract, pt_abstract = scenario_abstract(eng), scenario_abstract(pt)
+    cs_abstract = STATE["abstract_ref"]  # sent through the form
     form_project = STATE["project_ref"]  # sent through the form: Computers & IT with Engineering
 
     page = await ctx.new_page()
@@ -901,7 +920,7 @@ async def t_faculty_access(ctx):
     form = page.locator("form:has(button:has-text('Save changes'))")
     faculty = lambda name: form.get_by_label(name, exact=True)
     await row.get_by_role("button", name="Edit").click()
-    await expect(form).to_contain_text("only collaborative projects involving their assigned faculty and at least one of the selected faculties")
+    await expect(form).to_contain_text("collaborative projects involving the assigned faculty and at least one of the selected faculties")
     await form.locator("select[name=assigned_faculty]").select_option(label="Faculty of Engineering")
     # the assigned faculty can't be one of the others as well
     await form.get_by_role("button", name="Select all").click()
@@ -909,12 +928,14 @@ async def t_faculty_access(ctx):
     assert not await faculty("Faculty of Engineering").is_checked()
     await form.get_by_role("button", name="Clear all").click()
     await faculty("Faculty of Computers and Information Technology").check()
+    await faculty("Faculty of Physical Therapy").check()
     await shot(page, "39-admin-user-edit-en")
     await form.locator("button:has-text('Save changes')").click()
     query = """select a.role || ':' || a.is_active || ':' || f.slug || ':' || (select string_agg(x.slug, ',' order by x.slug)
                from admin_user_faculties uf join faculties x on x.id = uf.faculty_id where uf.user_id = a.user_id)
                from admin_users a join faculties f on f.id = a.assigned_faculty_id where a.email = 'conference@iusf.test'"""
-    assert wait_sql(query, "conference_admin:true:engineering:computers-it") == "conference_admin:true:engineering:computers-it", sql(query)
+    expected = "conference_admin:true:engineering:computers-it,physical-therapy"
+    assert wait_sql(query, expected) == expected, sql(query)
     # the Super Admin's own row offers the name only
     await row.get_by_role("button", name="Close").click()
     await page.locator("tbody tr", has_text="admin@iusf.test").first.get_by_role("button", name="Edit").click()
@@ -934,12 +955,12 @@ async def t_faculty_access(ctx):
         assert r.status == 200, r.status
         return set(re.findall(r"IUSF27-[AP]-[A-Z0-9]{6}", (await r.body()).decode("utf-8-sig")))
 
-    # Assigned Engineering, allowed Computers & IT
-    allowed = {form_project, made[(eng, cs)], made[(eng, cs, pharmacy)]}
+    # Assigned Engineering, allowed Computers & IT and Physical Therapy
+    allowed = {form_project, made[(eng,)], made[(eng, cs)], made[(eng, pt)], made[(eng, cs, pharmacy)]}
     hidden = {k: v for k, v in made.items() if v not in allowed}
     assert await refs() == allowed
     note = conf.locator("[data-testid=faculty-scope]")
-    await expect(note).to_contain_text("joint projects of Faculty of Engineering")
+    await expect(note).to_contain_text("Assigned faculty: Faculty of Engineering")
     await expect(note).to_contain_text("Faculty of Computers and Information Technology")
     await shot(conf, "40-admin-faculty-scope-en")
     assert await exported("project") == allowed
@@ -958,19 +979,24 @@ async def t_faculty_access(ctx):
     await conf.goto(f"{BASE}/en/admin/projects/{pid}")
     await expect(conf.locator("main")).to_contain_text("Leader of engineering+computers-it+pharmacy")
 
-    # No abstracts, not even of one of the two faculties
-    assert await refs(kind="abstracts") == set() and await refs(f"?faculty={ident[cs]}", "abstracts") == set()
-    await expect(note).to_contain_text("Only Super Admins can see abstracts")
-    sub_id = sql(f"select id from abstract_submissions where reference_code = '{STATE['abstract_ref']}'")
-    await conf.goto(f"{BASE}/en/admin/abstracts/{sub_id}")
-    assert "Mariam Adel" not in await conf.content() and STATE["abstract_ref"] not in await conf.content()
-    for extra in ("", f"&faculty={ident[cs]}", f"&q={STATE['abstract_ref']}"):
-        assert await exported("abstract", extra) == set(), extra
+    # Abstracts: those of Engineering, none of the allowed faculties
+    assert await refs(kind="abstracts") == {own_abstract} == await exported("abstract")
+    await expect(note).to_contain_text("can view abstracts and projects belonging to your assigned faculty")
+    await shot(conf, "41-admin-own-abstracts-en")
+    assert await refs(f"?faculty={ident[eng]}", "abstracts") == {own_abstract}
+    for query in (f"?faculty={ident[cs]}", f"?faculty={ident[pt]}", f"?q={cs_abstract}", f"?q={pt_abstract}", "?page=2"):
+        assert await refs(query, "abstracts") == set(), query
+        if "page" not in query:
+            assert await exported("abstract", "&" + query[1:]) == set(), query
+    for ref, seen in ((own_abstract, True), (cs_abstract, False), (pt_abstract, False)):
+        sub_id = sql(f"select id from abstract_submissions where reference_code = '{ref}'")
+        await conf.goto(f"{BASE}/en/admin/abstracts/{sub_id}")
+        assert (ref in await conf.content()) == seen, ref
     # Dashboard and reports count only the visible projects
     await conf.goto(f"{BASE}/en/admin")
     tiles = [t.split("\n") for t in await conf.locator("main ul li.card").all_inner_texts()]
     shown = {t[0].strip(): t[-1].strip() for t in tiles}
-    assert shown.get("Abstracts") == "0" and str(len(allowed)) in shown.values(), shown
+    assert shown.get("Abstracts") == "1" and str(len(allowed)) in shown.values(), shown
     content = await conf.content()
     assert not any(ref in content for ref in hidden.values())
     await conf.goto(f"{BASE}/en/admin/users")
@@ -984,18 +1010,18 @@ async def t_faculty_access(ctx):
     await faculty("Faculty of Pharmacy").check()
     await form.locator("button:has-text('Save changes')").click()
     count = "select count(*) from admin_user_faculties uf join admin_users a using (user_id) where a.email = 'conference@iusf.test'"
-    assert wait_sql(count, "2") == "2"
+    assert wait_sql(count, "3") == "3"
     assert await refs() == allowed | {made[(eng, pharmacy)]}
-    # Only the assigned faculty left: nothing
+    # Nothing allowed: the own faculty stays visible
     await page.reload()
     await row.get_by_role("button", name="Edit").click()
     await form.get_by_role("button", name="Clear all").click()
     await form.locator("button:has-text('Save changes')").click()
     assert wait_sql(count, "0") == "0"
-    assert await refs() == set() and await exported("project") == set()
-    await expect(note).to_contain_text("needs an assigned faculty and at least one other allowed faculty")
+    assert await refs() == {made[(eng,)]} == await exported("project")
+    assert await refs(kind="abstracts") == {own_abstract}
     await page.reload()
-    await expect(row).to_contain_text("None: sees no submissions")
+    await expect(row).to_contain_text("None: own faculty only")
     # Deactivated: no access at all, with the session still open
     await row.get_by_role("button", name="Deactivate").click()
     assert wait_sql("select is_active from admin_users where email = 'conference@iusf.test'", "f") == "f"

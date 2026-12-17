@@ -23,7 +23,7 @@ export interface AdminUser {
   role_name_ar: string;
   must_change_password: boolean;
   last_sign_in_at: string | null;
-  /** The faculty this person belongs to; gives no access by itself (see ./faculty-access). */
+  /** The faculty this person belongs to: its abstracts and own projects are visible (see ./faculty-access). */
   assigned_faculty: FacultyName | null;
   /** Faculties it may share joint projects with (all of them for a Super Admin). */
   allowed_faculties: FacultyName[];

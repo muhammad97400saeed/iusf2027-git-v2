@@ -1,40 +1,53 @@
 import { describe, expect, it } from "vitest";
-import { canViewSubmission, partnerFaculties } from "@/lib/auth/faculty-access";
+import { canViewAbstract, canViewProject, canViewSubmission, partnerFaculties } from "@/lib/auth/faculty-access";
 
 const [eng, cs, pt, pharmacy] = ["eng", "cs", "pt", "pharmacy"];
 const engineer = (...allowed: string[]) => ({ role: "read_only", assignedFacultyId: eng, allowedFacultyIds: allowed });
 
 describe("access to submissions by faculty", () => {
+  // Assigned Engineering, allowed Computers & IT and Physical Therapy
   it.each([
-    ["a joint project of both faculties", [cs], [eng, cs], true],
-    ["a project of the assigned faculty only", [cs], [eng], false],
-    ["a project of the allowed faculty only", [cs], [cs], false],
-    ["a joint project without the assigned faculty", [cs], [cs, pt], false],
-    ["a joint project with a faculty that is not allowed", [cs], [eng, pharmacy], false],
-    ["a joint project of both and a third faculty", [cs], [eng, cs, pharmacy], true],
-    ["a joint project with the second allowed faculty", [cs, pharmacy], [eng, pharmacy], true],
-    ["a joint project with a faculty outside the two allowed ones", [cs, pharmacy], [eng, pt], false],
-    ["a joint project of two allowed faculties without the assigned one", [cs, pt], [cs, pt], false],
-    ["a project of the assigned faculty, which is ticked as allowed too", [eng], [eng], false],
-    ["a joint project when only the assigned faculty is ticked", [eng], [eng, cs], false],
-    ["a joint project when nothing is allowed", [], [eng, cs], false],
-  ])("%s", (_name, allowed, faculties, expected) => {
-    expect(canViewSubmission(engineer(...allowed), "project", faculties)).toBe(expected);
+    ["Engineering only", [eng], true],
+    ["Engineering + Computers", [eng, cs], true],
+    ["Engineering + Physical Therapy", [eng, pt], true],
+    ["Engineering + Computers + Pharmacy", [eng, cs, pharmacy], true],
+    ["Computers only", [cs], false],
+    ["Physical Therapy only", [pt], false],
+    ["Computers + Physical Therapy", [cs, pt], false],
+    ["Engineering + Pharmacy", [eng, pharmacy], false],
+  ])("project of %s", (_name, faculties, expected) => {
+    expect(canViewProject(engineer(cs, pt), faculties)).toBe(expected);
+    expect(canViewSubmission(engineer(cs, pt), "project", faculties)).toBe(expected);
   });
 
-  it("abstracts are for Super Admins only, whatever the faculties", () => {
-    for (const faculty of [eng, cs]) expect(canViewSubmission(engineer(eng, cs), "abstract", [faculty])).toBe(false);
+  it("abstracts: the assigned faculty only, never an allowed one", () => {
+    for (const user of [engineer(), engineer(cs, pt), engineer(eng, cs)]) {
+      expect([eng, cs, pt, pharmacy].map((f) => canViewAbstract(user, f))).toEqual([true, false, false, false]);
+      expect(canViewSubmission(user, "abstract", [eng])).toBe(true);
+      expect(canViewSubmission(user, "abstract", [cs])).toBe(false);
+    }
+  });
+
+  it.each<[string, string[]]>([
+    ["nothing allowed", []],
+    ["only the assigned faculty ticked", [eng]],
+  ])("%s: the own faculty stays visible, joint projects don't open", (_name, allowed) => {
+    expect(canViewProject(engineer(...allowed), [eng])).toBe(true);
+    expect(canViewProject(engineer(...allowed), [eng, cs])).toBe(false);
+    expect(partnerFaculties(engineer(...allowed))).toEqual([]);
   });
 
   it("nothing is visible without an assigned faculty", () => {
     const user = { role: "conference_admin", assignedFacultyId: null, allowedFacultyIds: [eng, cs] };
     expect(partnerFaculties(user)).toEqual([]);
-    expect(canViewSubmission(user, "project", [eng, cs])).toBe(false);
+    expect(canViewProject(user, [eng, cs])).toBe(false);
+    expect(canViewProject(user, [eng])).toBe(false);
+    expect(canViewAbstract(user, eng)).toBe(false);
   });
 
   it("a Super Admin sees everything", () => {
     const boss = { role: "super_admin", assignedFacultyId: null, allowedFacultyIds: [] };
-    expect(canViewSubmission(boss, "project", [pt])).toBe(true);
-    expect(canViewSubmission(boss, "abstract", [cs])).toBe(true);
+    expect(canViewProject(boss, [pt])).toBe(true);
+    expect(canViewAbstract(boss, cs)).toBe(true);
   });
 });

@@ -18,13 +18,22 @@ export function partnerFaculties({ assignedFacultyId, allowedFacultyIds }: Omit<
   return assignedFacultyId ? allowedFacultyIds.filter((id) => id !== assignedFacultyId) : [];
 }
 
+/** Abstracts belong to one faculty: only its own admins and Super Admins see them. */
+export function canViewAbstract(user: FacultyAccess, facultyId: string): boolean {
+  return user.role === "super_admin" || user.assignedFacultyId === facultyId;
+}
+
 /**
- * Super Admins see everything. Everybody else sees only joint projects that
- * include their assigned faculty and at least one other allowed faculty, so
- * never an abstract and never a project of a single faculty.
+ * Projects of the assigned faculty alone, and joint projects of the assigned
+ * faculty with at least one other allowed faculty.
  */
-export function canViewSubmission(user: FacultyAccess, type: SubmissionType, facultyIds: readonly string[]): boolean {
+export function canViewProject(user: FacultyAccess, facultyIds: readonly string[]): boolean {
   if (user.role === "super_admin") return true;
-  if (type !== "project" || !user.assignedFacultyId) return false;
-  return facultyIds.includes(user.assignedFacultyId) && partnerFaculties(user).some((id) => facultyIds.includes(id));
+  if (!user.assignedFacultyId || !facultyIds.includes(user.assignedFacultyId)) return false;
+  const others = facultyIds.filter((id) => id !== user.assignedFacultyId);
+  return others.length === 0 || partnerFaculties(user).some((id) => others.includes(id));
+}
+
+export function canViewSubmission(user: FacultyAccess, type: SubmissionType, facultyIds: readonly string[]): boolean {
+  return type === "project" ? canViewProject(user, facultyIds) : facultyIds.some((id) => canViewAbstract(user, id));
 }

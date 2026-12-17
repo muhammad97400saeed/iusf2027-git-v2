@@ -39,7 +39,7 @@ export async function SubmissionsList({
   const assigned = admin?.assigned_faculty ?? null;
   const partnerIds = partnerFaculties({ assignedFacultyId: assigned?.id ?? null, allowedFacultyIds: admin?.allowed_faculties.map((f) => f.id) ?? [] });
   const partners = admin?.allowed_faculties.filter((f) => partnerIds.includes(f.id)) ?? [];
-  const faculties = superAdmin ? admin.allowed_faculties : type === "project" && assigned && partners.length ? [assigned, ...partners] : [];
+  const faculties = superAdmin ? admin.allowed_faculties : !assigned ? [] : type === "project" ? [assigned, ...partners] : [assigned];
   const [{ total, rows, masked }, themes, reviewerOptions] = await Promise.all([
     listSubmissions(db, type, filters),
     db.theme.findMany({
@@ -49,7 +49,9 @@ export async function SubmissionsList({
     }),
     can.assign ? getReviewerOptions(db) : [],
   ]);
-  const reviewers = type === "abstract" ? reviewerOptions.filter((r) => r.role === "super_admin") : reviewerOptions;
+  // An abstract can only go to reviewers of its own faculty; the database checks each one.
+  const reviewers =
+    type === "abstract" ? reviewerOptions.filter((r) => r.role === "super_admin" || faculties.some((f) => f.id === r.assigned_faculty_id)) : reviewerOptions;
   const themeGroups = faculties
     .filter((f) => !filters.faculty || f.id === filters.faculty)
     .map((f) => ({ ...f, themes: themes.filter((th) => th.faculty_id === f.id) }));
@@ -128,11 +130,16 @@ export async function SubmissionsList({
       {!superAdmin && (
         <p className={`mb-4 flex items-start gap-2 text-sm ${faculties.length ? "text-muted" : "font-medium text-accent-700"}`} data-testid="faculty-scope">
           <Building2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          {type === "abstract"
-            ? s.scopeAbstracts
-            : assigned && faculties.length
-              ? format(s.scopeNote, { assigned: pick(assigned, "name", locale), faculties: list(partners.map((f) => pick(f, "name", locale))) })
-              : s.scopeNone}
+          {assigned ? (
+            <span>
+              {s.scopeNote}
+              <span className="block">
+                {format(s.scopeFaculties, { assigned: pick(assigned, "name", locale), faculties: list(partners.map((f) => pick(f, "name", locale))) || s.scopeNoPartners })}
+              </span>
+            </span>
+          ) : (
+            s.scopeNone
+          )}
         </p>
       )}
       {masked && (
@@ -196,7 +203,7 @@ export async function SubmissionsList({
       </form>
 
       {rows.length === 0 ? (
-        <div className="card p-10 text-center text-muted">{hasFilters ? s.empty : s.emptyAll}</div>
+        <div className="card p-10 text-center text-muted">{hasFilters ? s.empty : superAdmin ? s.emptyAll : s.emptyScope}</div>
       ) : (
         <SubmissionTable type={type} locale={locale} rows={tableRows} t={t.admin} statuses={t.statuses} can={can} reviewers={reviewers} />
       )}

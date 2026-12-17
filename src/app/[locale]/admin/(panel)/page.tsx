@@ -23,14 +23,12 @@ export default async function Dashboard({
   if (!isLocale(locale)) notFound();
   const t = getDictionary(locale);
   const d = t.admin.dashboard;
-  const { db, has, allowed, admin } = await requireAdminPage(locale);
+  const { db, has, allowed } = await requireAdminPage(locale);
   if (!allowed) return null;
   const welcome = (await searchParams).welcome === "1" && has("users.manage");
   const base = `/${locale}/admin`;
   const showStats = has("reports.view") || has("submissions.view_all");
   const isReviewer = has("submissions.review");
-  // Abstracts are for Super Admins; everybody else works on joint projects.
-  const main = admin?.role === "super_admin" ? "abstracts" : "projects";
 
   const myWork = isReviewer ? await getMyOverview(db) : null;
   const reviewerPanel = myWork && (
@@ -40,7 +38,7 @@ export default async function Dashboard({
           <ClipboardCheck className="size-5 text-brand-700" aria-hidden="true" />
           {d.reviewerTitle}
         </h2>
-        <Link href={`${base}/${main}?scope=mine`} className="btn btn-primary btn-sm">
+        <Link href={`${base}/abstracts?scope=mine`} className="btn btn-primary btn-sm">
           {d.openAssigned}
         </Link>
       </div>
@@ -90,7 +88,7 @@ export default async function Dashboard({
     { label: d.totals.teams, value: stats.totals.teams.toLocaleString("en") },
     { label: d.totals.students, value: stats.totals.students.toLocaleString("en") },
     { label: d.totals.faculties, value: String(stats.totals.faculties_participating), suffix: format(d.facultiesOf, { total: stats.totals.faculties_total }) },
-    { label: d.totals.pending, value: stats.totals.pending_review.toLocaleString("en"), href: canList ? `${base}/${main}?status=submitted` : undefined },
+    { label: d.totals.pending, value: stats.totals.pending_review.toLocaleString("en"), href: canList ? `${base}/abstracts?status=submitted` : undefined },
   ];
   const empty = stats.totals.abstracts + stats.totals.projects === 0;
 

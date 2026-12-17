@@ -213,15 +213,15 @@ A permission says **what** an admin can do, the faculties say **with which submi
 | Person | Abstracts | Projects |
 |---|---|---|
 | active super admin | all | all |
-| any other active admin | none | those with their assigned faculty **and** at least one *other* allowed faculty |
-| inactive, or without an assigned faculty, or without another allowed faculty | none | none |
+| any other active admin | those of their assigned faculty | those of their assigned faculty alone, and joint ones with their assigned faculty **and** at least one *other* allowed faculty |
+| inactive, or without an assigned faculty | none | none |
 
 
 - `admin_list_submissions`, `admin_get_submission`, `admin_export_submissions`, `admin_dashboard_stats`, `admin_reports`, `admin_my_overview` return only submissions of `private.visible_submissions()`. Counts and pages are calculated after this limit. Filters and ids in a request can narrow this, never widen it.
 - `admin_set_status`, `admin_set_notes`, `admin_set_team_message`, `admin_assign_reviewer`, `admin_save_review`, `admin_delete_submission` refuse the whole call if one submission is not visible.
 - A visible project is shown whole, with its other faculties, since it is one record.
-- The assigned faculty in the list of allowed ones does not count: otherwise it would open the projects of that faculty alone. The form does not offer it, and saving leaves it out.
-- An assigned reviewer needs the faculties as well: taking one away hides the submission at once. `admin_assign_reviewer` refuses a reviewer who can't see the submission, so abstracts can be assigned only to super admins.
+- The assigned faculty in the list of allowed ones does not count: otherwise it would open its joint projects with every faculty. The form does not offer it, and saving leaves it out.
+- An assigned reviewer needs the faculties as well: taking one away hides the joint project at once. `admin_assign_reviewer` refuses a reviewer who can't see the submission, so an abstract goes to reviewers of its faculty or to super admins.
 - The rights of each request are read from the database, not from the session, so a change applies to the next request.
 - `src/lib/auth/faculty-access.ts` repeats the rule for what the pages show (who can be offered as a reviewer, which faculties the filter lists). It never decides about access.
 
