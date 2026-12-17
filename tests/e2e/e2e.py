@@ -10,6 +10,7 @@ docs/screenshots/.
 import asyncio
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -464,6 +465,7 @@ async def t_project(ctx):
     await expect(ref).to_be_visible(timeout=15000)
     code = (await ref.inner_text()).strip()
     assert code.startswith("IUSF27-P-"), code
+    STATE["project_ref"], STATE["project_key"] = code, (await page.locator("[data-testid=tracking-key]").inner_text()).strip()
     await shot(page, "13-project-confirmation-en")
     row = sql(f"""select p.video_url, p.github_url, (select string_agg(f.slug, ',' order by f.slug) from project_faculties pf join faculties f on f.id = pf.faculty_id where pf.project_id = p.id)
                   from project_submissions p where p.reference_code = '{code}'""")
@@ -550,8 +552,9 @@ async def t_reviewer(ctx):
     await expect(page.locator("main")).to_contain_text("My review assignments")
     for href in ("settings", "users", "roles", "faculties", "reports", "audit"):
         assert await page.locator(f"aside a[href='/en/admin/{href}']").count() == 0, href
-    await page.goto(f"{BASE}/en/admin/abstracts")
-    await expect(page.locator("main")).to_contain_text("No submissions yet")
+    for kind in ("abstracts", "projects"):
+        await page.goto(f"{BASE}/en/admin/{kind}")
+        await expect(page.locator("main")).to_contain_text("No submissions yet")
     assert await page.locator("a:has-text('Export CSV')").count() == 0
     r = await page.request.get(f"{BASE}/api/admin/export?type=abstract&format=csv")
     assert r.status == 403
@@ -565,11 +568,11 @@ async def t_reviewer(ctx):
 
 @test("Review workflow: conference admin assigns, reviewer evaluates (masked contacts), decision reaches tracking")
 async def t_review_flow(ctx):
-    code = STATE["abstract_ref"]
-    sub_id = sql(f"select id from abstract_submissions where reference_code = '{code}'")
+    code = STATE["project_ref"]
+    sub_id = sql(f"select id from project_submissions where reference_code = '{code}'")
     admin = await ctx.new_page()
     await login(admin, "conf")
-    await admin.goto(f"{BASE}/en/admin/abstracts/{sub_id}")
+    await admin.goto(f"{BASE}/en/admin/projects/{sub_id}")
     panel = admin.locator("section[aria-labelledby=reviewers-title]")
     await panel.locator("select[name=reviewer]").select_option(label="Test Reviewer — 0 open")
     await panel.locator("button:has-text('Assign')").click()
@@ -580,15 +583,15 @@ async def t_review_flow(ctx):
     rev = await other.new_page()
     await login(rev, "reviewer")
     await expect(rev.locator("main")).to_contain_text("Assigned to me")
-    await rev.goto(f"{BASE}/en/admin/abstracts")
+    await rev.goto(f"{BASE}/en/admin/projects")
     assert await rev.locator("tbody tr").count() == 1
-    await rev.locator("table a", has_text="IUSF27-A-").first.click()
+    await rev.locator("table a", has_text="IUSF27-P-").first.click()
     await rev.wait_for_load_state("networkidle")
     main = rev.locator("main")
     await expect(main).to_contain_text("partly hidden")
-    await expect(main).to_contain_text("Youssef Samir")
+    await expect(main).to_contain_text("Ahmed Fathy")
     text = await main.inner_text()
-    assert "2023-1102" not in text and "+201005551234" not in text, "contact data must be masked"
+    assert "ENG-3301" not in text and "+201005551234" not in text, "contact data must be masked"
     form = rev.locator("section[aria-labelledby=evaluation-title]")
     await form.get_by_label("Accept with minor revisions").check()
     await form.locator("input[name=score]").fill("8")
@@ -607,14 +610,14 @@ async def t_review_flow(ctx):
     await expect(admin.locator("[role=status]").first).to_contain_text("Status updated")
     await admin.fill("textarea[name=message]", "Congratulations! Prepare a 10-minute talk.")
     await admin.click("button:has-text('Save message')")
-    assert wait_sql(f"select status || ':' || coalesce(team_message, '') from abstract_submissions where id = '{sub_id}'",
+    assert wait_sql(f"select status || ':' || coalesce(team_message, '') from project_submissions where id = '{sub_id}'",
                     "accepted:Congratulations! Prepare a 10-minute talk.").startswith("accepted:Congr")
     await shot(admin, "33-admin-review-panel-en")
 
     page = await ctx.new_page()
     await page.goto(f"{BASE}/en/track")
     await page.fill("#trk-reference", code)
-    await page.fill("#trk-key", STATE["abstract_key"])
+    await page.fill("#trk-key", STATE["project_key"])
     await page.click("button:has-text('Check status')")
     await expect(page.locator("#track-result")).to_contain_text("Accepted")
     await expect(page.locator("main")).to_contain_text("Prepare a 10-minute talk")
@@ -627,16 +630,19 @@ async def t_readonly(ctx):
     page = await ctx.new_page()
     await login(page, "readonly")
     await page.goto(f"{BASE}/en/admin/abstracts")
-    assert await page.locator("tbody tr").count() >= 2
+    assert await page.locator("tbody tr").count() == 0
+    await expect(page.locator("[data-testid=faculty-scope]")).to_contain_text("Only Super Admins can see abstracts")
+    await page.goto(f"{BASE}/en/admin/projects")
+    assert await page.locator("tbody tr").count() == 1
     await expect(page.locator("main")).to_contain_text("partly hidden")
     assert await page.locator("a:has-text('Export CSV')").count() == 0
     assert await page.locator("input[name=select-all], thead input[type=checkbox]").count() == 0
-    await page.locator("table a", has_text="IUSF27-A-").first.click()
+    await page.locator("table a", has_text="IUSF27-P-").first.click()
     await page.wait_for_load_state("networkidle")
     assert await page.locator("button:has-text('Update status')").count() == 0
     assert await page.locator("button:has-text('Save notes')").count() == 0
     assert await page.locator("a[href^='https://wa.me/']").count() == 0
-    r = await page.request.get(f"{BASE}/api/admin/export?type=abstract&format=csv")
+    r = await page.request.get(f"{BASE}/api/admin/export?type=project&format=csv")
     assert r.status == 403
     await page.goto(f"{BASE}/en/admin/reports")
     await expect(page.locator("h1")).to_contain_text("Reports")
@@ -864,23 +870,51 @@ async def t_users(ctx):
     await page.close()
 
 
-@test("Access by faculty: an admin sees, opens and exports only the allowed faculties; the Super Admin changes them")
+def scenario_project(*slugs: str) -> str:
+    """Saves a project of these faculties (one theme each) and returns its reference number."""
+    key = "+".join(slugs)
+    names = ", ".join(f"'{s}'" for s in slugs)
+    result = json.loads(sql(f"""select public.submit_project(jsonb_build_object(
+        'idempotency_key', gen_random_uuid(), 'locale', 'en', 'group_name', 'Scenario {key}', 'title', 'Scenario project {key}',
+        'faculty_ids', (select jsonb_agg(id) from faculties where slug in ({names})),
+        'theme_ids', (select jsonb_agg(x.id) from (select distinct on (th.faculty_id) th.id from themes th join faculties f on f.id = th.faculty_id
+                       where f.slug in ({names}) and th.is_published order by th.faculty_id, th.sort_order) x),
+        'description', '{words(60, "step")} {key}', 'video_url', 'https://youtu.be/dQw4w9WgXcQ', 'github_url', 'https://github.com/iusf/scenario',
+        'supervisor_name', 'Dr. Scenario', 'whatsapp', '+20 100 555 1234',
+        'members', jsonb_build_array(jsonb_build_object('student_id', 'SC-{"".join(x[0] for x in slugs)}', 'full_name', 'Leader of {key}', 'is_leader', true))))"""))
+    assert result["ok"], (key, result)
+    return result["reference_code"]
+
+
+@test("Access by faculty: only joint projects of the assigned and an allowed faculty; no abstracts; nothing by address, search, filter or export")
 async def t_faculty_access(ctx):
+    cs, eng, pt, pharmacy = "computers-it", "engineering", "physical-therapy", "pharmacy"
+    made = {k: scenario_project(*k) for k in [(eng,), (cs,), (eng, cs), (eng, cs, pharmacy), (eng, pharmacy), (cs, pt), (eng, pt)]}
+    form_project = STATE["project_ref"]  # sent through the form: Computers & IT with Engineering
+
     page = await ctx.new_page()
     await login(page, "super")
+    await page.goto(f"{BASE}/en/admin/projects")
+    assert await page.locator("tbody tr").count() == len(made) + 1  # a Super Admin sees them all
     await page.goto(f"{BASE}/en/admin/users")
     row = page.locator("tbody tr", has_text="conference@iusf.test")
-    await row.get_by_role("button", name="Edit").click()
     form = page.locator("form:has(button:has-text('Save changes'))")
-    await form.locator("select[name=assigned_faculty]").select_option(label="Faculty of Computers and Information Technology")
+    faculty = lambda name: form.get_by_label(name, exact=True)
+    await row.get_by_role("button", name="Edit").click()
+    await expect(form).to_contain_text("only collaborative projects involving their assigned faculty and at least one of the selected faculties")
+    await form.locator("select[name=assigned_faculty]").select_option(label="Faculty of Engineering")
+    # the assigned faculty can't be one of the others as well
+    await form.get_by_role("button", name="Select all").click()
+    await expect(faculty("Faculty of Engineering")).to_be_disabled()
+    assert not await faculty("Faculty of Engineering").is_checked()
     await form.get_by_role("button", name="Clear all").click()
-    await form.get_by_label("Faculty of Engineering", exact=True).check()
+    await faculty("Faculty of Computers and Information Technology").check()
     await shot(page, "39-admin-user-edit-en")
     await form.locator("button:has-text('Save changes')").click()
     query = """select a.role || ':' || a.is_active || ':' || f.slug || ':' || (select string_agg(x.slug, ',' order by x.slug)
                from admin_user_faculties uf join faculties x on x.id = uf.faculty_id where uf.user_id = a.user_id)
                from admin_users a join faculties f on f.id = a.assigned_faculty_id where a.email = 'conference@iusf.test'"""
-    assert wait_sql(query, "conference_admin:true:computers-it:engineering") == "conference_admin:true:computers-it:engineering", sql(query)
+    assert wait_sql(query, "conference_admin:true:engineering:computers-it") == "conference_admin:true:engineering:computers-it", sql(query)
     # the Super Admin's own row offers the name only
     await row.get_by_role("button", name="Close").click()
     await page.locator("tbody tr", has_text="admin@iusf.test").first.get_by_role("button", name="Edit").click()
@@ -890,42 +924,88 @@ async def t_faculty_access(ctx):
     other = await ctx.browser.new_context(viewport={"width": 1440, "height": 900})
     conf = await other.new_page()
     await login(conf, "conf")
-    # Assigned to Computers & IT, allowed Engineering: the abstracts (Computers, Business) are out of reach ...
-    await conf.goto(f"{BASE}/en/admin/abstracts")
-    await expect(conf.locator("[data-testid=faculty-scope]")).to_contain_text("Faculty of Engineering")
-    assert await conf.locator("tbody tr").count() == 0
-    assert "Computers" not in " ".join(await conf.locator("select[name=faculty] option").all_inner_texts())
-    cs = sql("select id from faculties where slug = 'computers-it'")
-    await conf.goto(f"{BASE}/en/admin/abstracts?faculty={cs}")
-    assert await conf.locator("tbody tr").count() == 0
-    sub_id = sql(f"select id from abstract_submissions where reference_code = '{STATE['abstract_ref']}'")
-    r = await conf.goto(f"{BASE}/en/admin/abstracts/{sub_id}")
-    assert r.status == 404 or await conf.locator("text=Mariam Adel").count() == 0
-    assert "Mariam Adel" not in await conf.content() and STATE["abstract_ref"] not in await conf.content()
-    for extra in ("", f"&faculty={cs}", f"&q={STATE['abstract_ref']}"):
-        r = await conf.request.get(f"{BASE}/api/admin/export?type=abstract&format=csv&locale=en{extra}")
-        body = (await r.body()).decode("utf-8-sig")
-        assert r.status == 200 and "IUSF27-A-" not in body and "Mariam Adel" not in body, extra
-    # ... the joint project with Engineering is not
-    await conf.goto(f"{BASE}/en/admin/projects")
-    assert await conf.locator("tbody tr").count() == 1
+
+    async def refs(query="", kind="projects"):
+        await conf.goto(f"{BASE}/en/admin/{kind}{query}")
+        return set(re.findall(r"IUSF27-[AP]-[A-Z0-9]{6}", " ".join(await conf.locator("tbody").all_inner_texts())))
+
+    async def exported(kind, extra=""):
+        r = await conf.request.get(f"{BASE}/api/admin/export?type={kind}&format=csv&locale=en{extra}")
+        assert r.status == 200, r.status
+        return set(re.findall(r"IUSF27-[AP]-[A-Z0-9]{6}", (await r.body()).decode("utf-8-sig")))
+
+    # Assigned Engineering, allowed Computers & IT
+    allowed = {form_project, made[(eng, cs)], made[(eng, cs, pharmacy)]}
+    hidden = {k: v for k, v in made.items() if v not in allowed}
+    assert await refs() == allowed
+    note = conf.locator("[data-testid=faculty-scope]")
+    await expect(note).to_contain_text("joint projects of Faculty of Engineering")
+    await expect(note).to_contain_text("Faculty of Computers and Information Technology")
     await shot(conf, "40-admin-faculty-scope-en")
-    r = await conf.request.get(f"{BASE}/api/admin/export?type=project&format=csv&locale=en")
-    assert "IUSF27-P-" in (await r.body()).decode("utf-8-sig")
+    assert await exported("project") == allowed
+    ident = {s: sql(f"select id from faculties where slug = '{s}'") for s in (cs, eng, pt, pharmacy)}
+    for query in (f"?faculty={ident[eng]}", f"?faculty={ident[cs]}", f"?faculty={ident[pharmacy]}", f"?faculty={ident[pt]}", "?q=Scenario", "?scope=unassigned",
+                  "?status=submitted&sort=oldest", "?page=2"):
+        assert await refs(query) <= allowed, query
+        assert await exported("project", "&" + query[1:]) <= allowed, query
+    for key, ref in hidden.items():
+        assert await refs(f"?q={ref}") == set(), key
+        pid = sql(f"select id from project_submissions where reference_code = '{ref}'")
+        r = await conf.goto(f"{BASE}/en/admin/projects/{pid}")
+        content = await conf.content()
+        assert ref not in content and f"Leader of {'+'.join(key)}" not in content, (key, r.status)
+    pid = sql(f"select id from project_submissions where reference_code = '{made[(eng, cs, pharmacy)]}'")
+    await conf.goto(f"{BASE}/en/admin/projects/{pid}")
+    await expect(conf.locator("main")).to_contain_text("Leader of engineering+computers-it+pharmacy")
+
+    # No abstracts, not even of one of the two faculties
+    assert await refs(kind="abstracts") == set() and await refs(f"?faculty={ident[cs]}", "abstracts") == set()
+    await expect(note).to_contain_text("Only Super Admins can see abstracts")
+    sub_id = sql(f"select id from abstract_submissions where reference_code = '{STATE['abstract_ref']}'")
+    await conf.goto(f"{BASE}/en/admin/abstracts/{sub_id}")
+    assert "Mariam Adel" not in await conf.content() and STATE["abstract_ref"] not in await conf.content()
+    for extra in ("", f"&faculty={ident[cs]}", f"&q={STATE['abstract_ref']}"):
+        assert await exported("abstract", extra) == set(), extra
+    # Dashboard and reports count only the visible projects
+    await conf.goto(f"{BASE}/en/admin")
+    tiles = [t.split("\n") for t in await conf.locator("main ul li.card").all_inner_texts()]
+    shown = {t[0].strip(): t[-1].strip() for t in tiles}
+    assert shown.get("Abstracts") == "0" and str(len(allowed)) in shown.values(), shown
+    content = await conf.content()
+    assert not any(ref in content for ref in hidden.values())
     await conf.goto(f"{BASE}/en/admin/users")
     await expect(conf.locator("main [role=alert]")).to_contain_text("permission")
     await conf.goto(f"{BASE}/ar/admin/projects")
     await shot(conf, "40-admin-faculty-scope-ar")
 
-    # The Super Admin opens every faculty again: it works from the next request on.
+    # A second allowed faculty: works from the next request on, and only for joint projects with Engineering
     await page.reload()
     await row.get_by_role("button", name="Edit").click()
-    await form.get_by_role("button", name="Select all").click()
+    await faculty("Faculty of Pharmacy").check()
     await form.locator("button:has-text('Save changes')").click()
     count = "select count(*) from admin_user_faculties uf join admin_users a using (user_id) where a.email = 'conference@iusf.test'"
-    assert wait_sql(count, "8") == "8"
-    await conf.goto(f"{BASE}/en/admin/abstracts/{sub_id}")
-    await expect(conf.locator("main")).to_contain_text("Mariam Adel")
+    assert wait_sql(count, "2") == "2"
+    assert await refs() == allowed | {made[(eng, pharmacy)]}
+    # Only the assigned faculty left: nothing
+    await page.reload()
+    await row.get_by_role("button", name="Edit").click()
+    await form.get_by_role("button", name="Clear all").click()
+    await form.locator("button:has-text('Save changes')").click()
+    assert wait_sql(count, "0") == "0"
+    assert await refs() == set() and await exported("project") == set()
+    await expect(note).to_contain_text("needs an assigned faculty and at least one other allowed faculty")
+    await page.reload()
+    await expect(row).to_contain_text("None: sees no submissions")
+    # Deactivated: no access at all, with the session still open
+    await row.get_by_role("button", name="Deactivate").click()
+    assert wait_sql("select is_active from admin_users where email = 'conference@iusf.test'", "f") == "f"
+    r = await conf.request.get(f"{BASE}/api/admin/export?type=project&format=csv")
+    assert r.status == 403, r.status
+    await conf.goto(f"{BASE}/en/admin/projects/{pid}")
+    assert "Leader of" not in await conf.content()
+    sql("""update admin_users set is_active = true, assigned_faculty_id = (select id from faculties where slug = 'computers-it') where email = 'conference@iusf.test'""")
+    sql("""insert into admin_user_faculties (user_id, faculty_id) select a.user_id, f.id from admin_users a, faculties f
+           where a.email = 'conference@iusf.test' and f.slug <> 'computers-it'""")
     await other.close()
     await page.close()
 

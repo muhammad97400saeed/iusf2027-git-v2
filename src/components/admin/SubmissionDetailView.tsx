@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, ClipboardCheck, Crown, ExternalLink, EyeOff, Mes
 import { format, pick, type Locale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { canViewSubmission } from "@/lib/auth/faculty-access";
 import { getReviewerOptions, getSubmission, type SubmissionType } from "@/lib/data/admin";
 import { formatDateTime } from "@/lib/format";
 import { whatsappLink } from "@/lib/validation/text";
@@ -22,8 +23,11 @@ export async function SubmissionDetailView({ type, id, locale }: { type: Submiss
     has("submissions.assign") ? getReviewerOptions(db) : [],
   ]);
   if (!s) notFound();
-  // Only reviewers who may see submissions of one of these faculties can be assigned.
-  const reviewers = reviewerOptions.filter((r) => s.faculties.some((f) => r.faculty_ids.includes(f.id)));
+  // Only reviewers who may see this submission can be assigned.
+  const facultyIds = s.faculties.map((f) => f.id);
+  const reviewers = reviewerOptions.filter((r) =>
+    canViewSubmission({ role: r.role, assignedFacultyId: r.assigned_faculty_id, allowedFacultyIds: r.faculty_ids }, type, facultyIds),
+  );
   const mine = s.reviews.find((r) => r.reviewer_id === admin?.user_id) ?? null;
   const canEvaluate = has("submissions.review") && s.assigned_to_me;
   const others = s.reviews.filter((r) => r.reviewer_id !== admin?.user_id);

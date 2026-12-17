@@ -54,10 +54,12 @@ for (const u of Object.values(TEST_USERS)) {
        on conflict (user_id) do update set role = excluded.role, is_active = true`,
       [rows[0].id, u.email, u.name, u.role],
     );
-    // Every faculty; the "access by faculty" scenario narrows this in the browser.
+    // Computers & IT with every other faculty: joint projects of that faculty.
+    // The "access by faculty" scenario narrows this in the browser.
     if (u.role !== "super_admin") {
+      await client.query("update public.admin_users set assigned_faculty_id = (select id from public.faculties where slug = 'computers-it') where user_id = $1", [rows[0].id]);
       await client.query(
-        `insert into public.admin_user_faculties (user_id, faculty_id) select $1, id from public.faculties
+        `insert into public.admin_user_faculties (user_id, faculty_id) select $1, id from public.faculties where slug <> 'computers-it'
          on conflict (user_id, faculty_id) do nothing`,
         [rows[0].id],
       );

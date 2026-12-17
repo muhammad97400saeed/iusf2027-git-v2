@@ -15,7 +15,7 @@ const typeOf = (form: FormData) => (str(form, "type") === "project" ? "project" 
 const idsOf = (form: FormData) => form.getAll("ids").map(String).filter((id) => UUID.test(id)).slice(0, 500);
 const problem = (t: ReturnType<typeof getDictionary>["admin"], e: unknown) => {
   const { code, message } = dbError("submissions", e);
-  if (/no access to this faculty/.test(message)) return t.submissions.reviewerNoAccess;
+  if (/reviewer has no access/.test(message)) return t.submissions.reviewerNoAccess;
   return code === "42501" ? t.errors.forbidden : t.errors.generic;
 };
 

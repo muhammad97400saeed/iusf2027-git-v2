@@ -3,6 +3,7 @@ import { LogOut } from "lucide-react";
 import { format, isLocale, pick } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { partnerFaculties } from "@/lib/auth/faculty-access";
 import { PageHeader } from "@/components/admin/AdminShell";
 import { ChangePasswordForm } from "@/components/admin/AccessManagers";
 import { signOutEverywhere } from "@/actions/admin/auth";
@@ -18,6 +19,7 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
   if (!admin) notFound();
   const permissions = await db.adminPermission.findMany({ orderBy: { sort_order: "asc" } });
   const mine = permissions.filter((p) => (admin.permissions as string[]).includes(p.key));
+  const partners = partnerFaculties({ assignedFacultyId: admin.assigned_faculty?.id ?? null, allowedFacultyIds: admin.allowed_faculties.map((f) => f.id) });
 
   return (
     <>
@@ -53,7 +55,10 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
               <dd className="mt-1 font-medium">
                 {admin.role === "super_admin"
                   ? t.users.allowedAll
-                  : admin.allowed_faculties.map((f) => pick(f, "name", locale)).join(locale === "ar" ? "، " : ", ") || t.users.allowedNone}
+                  : admin.allowed_faculties
+                      .filter((f) => partners.includes(f.id))
+                      .map((f) => pick(f, "name", locale))
+                      .join(locale === "ar" ? "، " : ", ") || t.users.allowedNone}
               </dd>
             </div>
           </dl>

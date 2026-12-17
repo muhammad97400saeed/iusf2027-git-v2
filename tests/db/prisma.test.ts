@@ -286,9 +286,13 @@ describe("database functions", () => {
     const saved = await callFunction(dbAsService(), "submit_abstract", { payload });
     expect(saved).toMatchObject({ ok: true, duplicate: false });
 
-    const list = await listSubmissions(dbAsUser(users.editor), "abstract", { faculty: FACULTY.cs, search: "الابتكار" });
+    const list = await listSubmissions(dbAsUser(users.superAdmin), "abstract", { faculty: FACULTY.cs, search: "الابتكار" });
     expect(list).toMatchObject({ total: 1, rows: [{ group_name: payload.group_name, status: "submitted" }] });
-    const updated = await callFunction(dbAsUser(users.editor), "admin_set_status", {
+    // Abstracts are for Super Admins: a conference admin gets an empty list and can't change them.
+    expect(await listSubmissions(dbAsUser(users.editor), "abstract", { search: "الابتكار" })).toMatchObject({ total: 0, rows: [] });
+    const change = { p_type: "abstract", p_ids: [list.rows[0].id], p_status: "under_review" as const };
+    expect((await failure(callFunction(dbAsUser(users.editor), "admin_set_status", change))).code).toBe("42501");
+    const updated = await callFunction(dbAsUser(users.superAdmin), "admin_set_status", {
       p_type: "abstract",
       p_ids: [list.rows[0].id],
       p_status: "under_review",

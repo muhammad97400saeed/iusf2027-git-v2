@@ -69,7 +69,8 @@ export interface ReviewerOption {
   name: string;
   email: string;
   role: string;
-  /** Faculties whose submissions this reviewer may see. */
+  assigned_faculty_id: string | null;
+  /** Allowed faculties (all of them for a Super Admin). */
   faculty_ids: string[];
   open: number;
 }

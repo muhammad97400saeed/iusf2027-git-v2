@@ -3,7 +3,7 @@
 `npm run test:e2e` (= `scripts/run-e2e.sh`) does the following on a fresh local database:
 
 1. `scripts/local-postgres.sh start` — creates a throwaway PostgreSQL cluster in `/tmp/iusf-pgdata`, loads `tests/db/supabase-stub.sql` (Supabase roles, `auth`, `storage`), applies every file in `supabase/migrations/` and runs the Prisma seeder.
-2. `node tests/e2e/local-env.mjs` — writes `tests/e2e/.env.e2e` (exported into the environment of the build/server, so your own `.env.local` is not touched) with keys signed for the test API, and creates five test accounts (all admins may see every faculty; one scenario narrows this):
+2. `node tests/e2e/local-env.mjs` — writes `tests/e2e/.env.e2e` (exported into the environment of the build/server, so your own `.env.local` is not touched) with keys signed for the test API, and creates five test accounts (the limited admins belong to Computers & IT and may share projects with every other faculty; one scenario narrows this):
 
    | Account | Password | Role |
    |---|---|---|

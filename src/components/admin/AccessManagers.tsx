@@ -7,6 +7,7 @@ import { Input, Select, Textarea } from "./Fields";
 import { createAdmin, updateAdmin } from "@/actions/admin/users";
 import { createRole, deleteRole, saveRole } from "@/actions/admin/roles";
 import { changePassword } from "@/actions/admin/auth";
+import { partnerFaculties } from "@/lib/auth/faculty-access";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/auth/password";
 import { format, pick } from "@/lib/i18n/config";
 import type { ActionState } from "@/lib/action-state";
@@ -105,8 +106,16 @@ function AccessFields({
   children?: React.ReactNode;
 }) {
   const [current, setCurrent] = useState(role);
+  const [own, setOwn] = useState(assigned ?? "");
   const boxes = useRef<HTMLDivElement>(null);
-  const tickAll = (on: boolean) => boxes.current?.querySelectorAll("input").forEach((box) => (box.checked = on));
+  const tickAll = (on: boolean) => boxes.current?.querySelectorAll("input").forEach((box) => (box.checked = on && !box.disabled));
+  // The assigned faculty is always part of the rule, so it can't be one of the allowed ones too.
+  const changeOwn = (id: string) => {
+    setOwn(id);
+    boxes.current?.querySelectorAll("input").forEach((box) => {
+      if (box.value === id) box.checked = false;
+    });
+  };
   const error = state.fieldErrors?.allowed_faculties;
   return (
     <>
@@ -119,6 +128,7 @@ function AccessFields({
             name="assigned_faculty"
             label={u.assignedFaculty}
             defaultValue={assigned ?? ""}
+            onChange={(e) => changeOwn(e.target.value)}
             options={[{ value: "", label: u.noAssignedFaculty }, ...faculties.map((f) => ({ value: f.id, label: pick(f, "name", locale) }))]}
             aria-describedby={`assigned-hint-${id}`}
           />
@@ -150,12 +160,13 @@ function AccessFields({
             </div>
             <div ref={boxes} className="grid gap-x-6 gap-y-1 sm:grid-cols-2 xl:grid-cols-4">
               {faculties.map((f) => (
-                <label key={f.id} className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
+                <label key={f.id} className={`flex min-h-10 items-center gap-2 text-sm ${f.id === own ? "text-muted" : "cursor-pointer"}`}>
                   <input
                     type="checkbox"
                     name="allowed_faculties"
                     value={f.id}
-                    defaultChecked={allowed.includes(f.id)}
+                    defaultChecked={allowed.includes(f.id) && f.id !== own}
+                    disabled={f.id === own}
                     className="size-4 shrink-0 accent-brand-700"
                   />
                   {pick(f, "name", locale)}
@@ -213,7 +224,8 @@ export function UsersManager({
             {users.map((user) => {
               const self = user.user_id === currentUserId;
               const open = editing === user.user_id;
-              const allowed = facultyNames(user.allowed_faculty_ids);
+              const allowed = facultyNames(user.allowed_faculty_ids.filter((id) => id !== user.assigned_faculty_id));
+              const partners = partnerFaculties({ assignedFacultyId: user.assigned_faculty_id, allowedFacultyIds: user.allowed_faculty_ids });
               return (
                 <Fragment key={user.user_id}>
                 <tr className={`align-top ${open ? "" : "border-b border-line last:border-0"}`}>
@@ -225,7 +237,16 @@ export function UsersManager({
                   <td className="px-4 py-3">{roleOptions.find((r) => r.value === user.role)?.label ?? user.role}</td>
                   <td className="max-w-44 px-4 py-3">{facultyNames(user.assigned_faculty_id ? [user.assigned_faculty_id] : []) || "—"}</td>
                   <td className="min-w-52 max-w-72 px-4 py-3">
-                    {user.role === "super_admin" ? u.allowedAll : allowed || <span className="font-medium text-accent-700">{u.allowedNone}</span>}
+                    {user.role === "super_admin" ? (
+                      u.allowedAll
+                    ) : (
+                      <>
+                        {allowed}
+                        {partners.length === 0 && (
+                          <span className="block font-medium text-accent-700">{allowed ? u.allowedNeedsAssigned : u.allowedNone}</span>
+                        )}
+                      </>
+                    )}
                   </td>
                   <td className="space-y-1 px-4 py-3">
                     <span className={`badge ${user.is_active ? "bg-verdigris-100 text-verdigris-700" : "bg-brand-100 text-muted"}`}>

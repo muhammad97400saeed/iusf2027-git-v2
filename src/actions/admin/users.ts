@@ -19,8 +19,9 @@ const UUID = /^[0-9a-f-]{36}$/i;
 async function readAccess(db: Db, form: FormData, message: string) {
   const role = str(form, "role", 60);
   const assigned = str(form, "assigned_faculty", 64) || null;
-  // A Super Admin sees every faculty, so no list is kept for one.
-  const allowed = role === "super_admin" ? [] : [...new Set(form.getAll("allowed_faculties").map(String))];
+  // A Super Admin sees every faculty, so no list is kept for one. For everybody else the
+  // list holds the other faculties: the assigned one is already part of the rule.
+  const allowed = role === "super_admin" ? [] : [...new Set(form.getAll("allowed_faculties").map(String))].filter((id) => id !== assigned);
   const ids = [...new Set([...allowed, ...(assigned ? [assigned] : [])])];
   const errors: Record<string, string> = {};
   if ((await db.adminRole.count({ where: { key: role } })) === 0) errors.role = message;

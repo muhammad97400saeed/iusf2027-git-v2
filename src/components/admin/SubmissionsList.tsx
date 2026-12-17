@@ -3,6 +3,7 @@ import { Building2, Download, EyeOff } from "lucide-react";
 import { format, pick, type Locale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { partnerFaculties } from "@/lib/auth/faculty-access";
 import { cleanFilters, getReviewerOptions, listSubmissions, type SubmissionType } from "@/lib/data/admin";
 import { SUBMISSION_STATUSES } from "@/lib/data/types";
 import { formatDateTime } from "@/lib/format";
@@ -33,9 +34,13 @@ export async function SubmissionsList({
     showReviews: viewAll && (has("submissions.assign") || has("submissions.decide") || has("reports.view")),
     isReviewer,
   };
-  // The database returns only submissions of these faculties, so only they and their themes are offered as filters.
-  const faculties = admin?.allowed_faculties ?? [];
-  const [{ total, rows, masked }, themes, reviewers] = await Promise.all([
+  // The database returns only what this admin may see; the filters offer the faculties that can appear there.
+  const superAdmin = admin?.role === "super_admin";
+  const assigned = admin?.assigned_faculty ?? null;
+  const partnerIds = partnerFaculties({ assignedFacultyId: assigned?.id ?? null, allowedFacultyIds: admin?.allowed_faculties.map((f) => f.id) ?? [] });
+  const partners = admin?.allowed_faculties.filter((f) => partnerIds.includes(f.id)) ?? [];
+  const faculties = superAdmin ? admin.allowed_faculties : type === "project" && assigned && partners.length ? [assigned, ...partners] : [];
+  const [{ total, rows, masked }, themes, reviewerOptions] = await Promise.all([
     listSubmissions(db, type, filters),
     db.theme.findMany({
       where: { faculty_id: { in: faculties.map((f) => f.id) } },
@@ -44,6 +49,7 @@ export async function SubmissionsList({
     }),
     can.assign ? getReviewerOptions(db) : [],
   ]);
+  const reviewers = type === "abstract" ? reviewerOptions.filter((r) => r.role === "super_admin") : reviewerOptions;
   const themeGroups = faculties
     .filter((f) => !filters.faculty || f.id === filters.faculty)
     .map((f) => ({ ...f, themes: themes.filter((th) => th.faculty_id === f.id) }));
@@ -119,10 +125,14 @@ export async function SubmissionsList({
           ))}
         </nav>
       )}
-      {admin?.role !== "super_admin" && (
+      {!superAdmin && (
         <p className={`mb-4 flex items-start gap-2 text-sm ${faculties.length ? "text-muted" : "font-medium text-accent-700"}`} data-testid="faculty-scope">
           <Building2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          {faculties.length ? format(s.scopeNote, { faculties: list(faculties.map((f) => pick(f, "name", locale))) }) : s.scopeNone}
+          {type === "abstract"
+            ? s.scopeAbstracts
+            : assigned && faculties.length
+              ? format(s.scopeNote, { assigned: pick(assigned, "name", locale), faculties: list(partners.map((f) => pick(f, "name", locale))) })
+              : s.scopeNone}
         </p>
       )}
       {masked && (

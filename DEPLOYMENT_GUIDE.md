@@ -143,17 +143,20 @@ The migration files are applied in file-name order:
 | `20261215000700_tighten_rights.sql` | removes default rights on the role tables that nobody needs |
 | `20261216000800_themes_and_faculty_access.sql` | several themes per submission (`abstract_themes`, `project_themes`), themes only from the chosen faculties, assigned and allowed faculties of admins (`admin_user_faculties`), and their limits in every admin function |
 | `20261216000900_final_content.sql` | existing databases only: final faculty themes, conference date 20 April 2027, deadline 20 March 2027, new texts. Content edited in the dashboard stays as it is |
+| `20261217001000_cross_faculty_projects.sql` | who sees which submissions: every admin except a Super Admin sees only joint projects of their assigned faculty and at least one other allowed faculty, and no abstracts. Functions only; no table, row or policy changes |
 
 Every file is **idempotent** (safe to run twice).
 
 > **Upgrading a site from before December 2026 (one theme per submission)?**
 >
 > 1. Make a database dump (§16).
-> 2. Apply `20261216000800_themes_and_faculty_access.sql`, then `20261216000900_final_content.sql` (below, *a single file*). The old website keeps working in the meantime, except that the conference themes can no longer be chosen in the forms.
+> 2. Apply `20261216000800_themes_and_faculty_access.sql`, then `20261216000900_final_content.sql` and `20261217001000_cross_faculty_projects.sql` (below, *a single file*). The old website keeps working in the meantime, except that the conference themes can no longer be chosen in the forms.
 > 3. Deploy this version.
-> 4. 🌐 **Admin users**: choose the allowed faculties of every Conference Admin, Reviewer and Read-Only Admin. Until then they see no submissions.
+> 4. 🌐 **Admin users**: choose the assigned faculty and the allowed faculties of every Conference Admin, Reviewer and Read-Only Admin. Until then they see no submissions.
 >
 > Submissions keep their theme, also a conference theme. Faculty themes that are not in the final list are hidden, not deleted.
+>
+> **Upgrading from the version where an allowed faculty opened all its submissions?** Apply `20261217001000_cross_faculty_projects.sql` (below, *a single file*), then deploy. Nobody sees more than before; check under **Admin users** that everyone except the Super Admins has an assigned faculty and at least one other allowed faculty.
 >
 > **Upgrading from a version without Prisma?** Add `DATABASE_URL` on Vercel (§11) **before** deploying this version, otherwise the site shows *This site needs to be configured*. Then apply `20261215000700_tighten_rights.sql` (below, *a single file*); it only removes rights that the website does not use. No seeding is needed.
 >
@@ -318,17 +321,29 @@ Then sign in at `/en/admin/login` and add the rest of the team under **Admin use
 For each person, choose:
 
 - **Role**: what they can do (§6.6).
-- **Assigned faculty** (optional): where they belong. It gives no access.
-- **Allowed faculties to view submissions**: the submissions they can see, review, change and export. With none selected, they see no submissions. A Super Admin always sees all.
+- **Assigned faculty**: the faculty they belong to.
+- **Allowed faculties to view submissions**: the faculties whose joint projects with the assigned faculty they can see, review, change and export.
 
-A joint project is visible to everyone who may see at least one of its faculties. A Super Admin can change all of this at any time with **Edit**; it applies from the person's next click. Nobody can change their own role, status or faculties, so a second Super Admin is needed for that.
+Everyone except a Super Admin sees **only** joint projects that include their assigned faculty **and** at least one of the other allowed faculties. Example for *assigned: Engineering, allowed: Computers & IT*:
+
+| Submission | Visible |
+|---|:-:|
+| Project of Engineering and Computers & IT | ✔ |
+| Project of Engineering, Computers & IT and Pharmacy | ✔ |
+| Project of Engineering only, or of Computers & IT only | — |
+| Project of Engineering and Pharmacy, or of Computers & IT and Physical Therapy | — |
+| Any abstract | — |
+
+Neither the assigned faculty nor the allowed ones give access on their own: without an assigned faculty, or with no other faculty selected, a person sees no submissions. Abstracts are therefore read and evaluated by Super Admins. A Super Admin always sees everything, whatever is selected for them.
+
+A Super Admin can change all of this at any time with **Edit**; it applies from the person's next click. Nobody can change their own role, status or faculties, so a second Super Admin is needed for that.
 
 ### 6.6 Roles and permissions
 Defaults (🌐 dashboard → **Roles & permissions** to change them; Super Admins can also add custom roles such as *Faculty coordinator*):
 
 | Permission | Super Admin | Conference Admin | Reviewer | Read-Only Admin |
 |---|:-:|:-:|:-:|:-:|
-| View all submissions (of the allowed faculties) | ✔ every faculty | ✔ | assigned only | ✔ |
+| View submissions | ✔ all | joint projects of their faculties (§6.5) | the same, and only if assigned to them | joint projects of their faculties (§6.5) |
 | See student IDs and WhatsApp numbers | ✔ | ✔ | masked | masked |
 | Evaluate assigned submissions | ✔ | ✔ | ✔ | — |
 | Assign submissions to reviewers | ✔ | ✔ | — | — |
@@ -343,7 +358,7 @@ Defaults (🌐 dashboard → **Roles & permissions** to change them; Super Admin
 | Admin users & roles | ✔ only | — | — | — |
 | Audit log | ✔ only | — | — | — |
 
-Every rule is enforced three times: the page/navigation, the server action, and the database (RLS policies and permission checks inside every `admin_*` function). Submission tables cannot be read directly by any signed-in user — only through those functions, which return only the allowed faculties and mask contact data for roles without *See student IDs and WhatsApp numbers*.
+Every rule is enforced three times: the page/navigation, the server action, and the database (RLS policies and permission checks inside every `admin_*` function). Submission tables cannot be read directly by any signed-in user — only through those functions, which return only the submissions of §6.5 and mask contact data for roles without *See student IDs and WhatsApp numbers*.
 
 ### 6.7 Audit log
 Super Admins see **Audit log** in the dashboard: sign-ins and sign-outs, password changes, exports, status changes, reviewer assignments, deletions, settings changes, and every change to admins, roles and permissions. Entries cannot be edited or deleted from the dashboard.
@@ -510,9 +525,10 @@ Work through this list on the production URL (desktop **and** phone):
 
 **Admin** (`/en/admin`)
 - [ ] Sign in with the Super Admin; the test submissions appear on the dashboard and lists.
-- [ ] Create a Reviewer (invitation) and a Read-Only Admin; allow both the faculty of the test abstract, and sign in as each in a private window: the reviewer sees nothing until you assign a submission, and sees student IDs masked; the read-only admin cannot change anything or export.
-- [ ] Assign the test abstract to the reviewer → evaluate it as the reviewer → set a status and a team message as Super Admin → the tracking page shows both.
-- [ ] Take that faculty away from the read-only admin (**Admin users → Edit**) → the abstract is gone from their list, and its address opens *not found*.
+- [ ] Create a Reviewer (invitation) and a Read-Only Admin; give both one faculty of the test project as assigned faculty and the other one as allowed faculty, and sign in as each in a private window: the reviewer sees nothing until you assign a submission, and sees student IDs masked; the read-only admin cannot change anything or export.
+- [ ] Neither of them sees the test abstract, and its address opens *not found*.
+- [ ] Assign the test project to the reviewer → evaluate it as the reviewer → set a status and a team message as Super Admin → the tracking page shows both.
+- [ ] Take the allowed faculty away from the read-only admin (**Admin users → Edit**) → the project is gone from their list, and its address opens *not found*.
 - [ ] Export CSV and Excel open correctly (Arabic text intact); the export appears in the **Audit log**.
 - [ ] *My account → Sign out on all devices* ends the session in the other window too.
 - [ ] `/en/admin/setup` answers 404, and `ADMIN_SETUP_TOKEN` is deleted from Vercel.
@@ -575,7 +591,7 @@ curl "https://YOUR-REF.supabase.co/rest/v1/abstract_submissions?select=*" \
 | Logo/banner upload: "The image could not be uploaded" | Bucket missing, file >5 MB, or not PNG/JPEG/WebP | Re-run `20261212000400_storage.sql`; use a smaller PNG/JPEG/WebP. |
 | `npm run db:setup` stops with `P1000` or `P1013` | The password in `DIRECT_URL` is wrong, or has special characters that are not percent-encoded | Correct it (§3) and run the command again; nothing was created. |
 | `supabase link` fails with password error | Wrong database password | Reset it in Supabase → Project Settings → Database. |
-| `supabase db push`: "Remote migration versions not found in local migrations directory" | The tables were created with Option A or B (§5), which keep no migration history | Keep using Option A or B, or run `npx supabase migration repair --status applied 20261212000100 20261212000200 20261212000300 20261212000400 20261212000500 20261213000600 20261215000700 20261216000800 20261216000900`. |
+| `supabase db push`: "Remote migration versions not found in local migrations directory" | The tables were created with Option A or B (§5), which keep no migration history | Keep using Option A or B, or run `npx supabase migration repair --status applied 20261212000100 20261212000200 20261212000300 20261212000400 20261212000500 20261213000600 20261215000700 20261216000800 20261216000900 20261217001000`. |
 | Vercel build: `Node.js version … is not supported` | Old Node selected | Settings → General → Node.js 20.x or 22.x. |
 | Domain stuck on *Invalid Configuration* | DNS record missing / not propagated | Check the CNAME/A record (§13); wait up to 24 h for DNS. |
 | Students see "Too many submissions from this network" | Rate limit (8 submissions / 10 min per network) hit, e.g. a whole computer lab behind one IP | Wait 10 minutes, or raise `RATE_LIMIT.max` in `src/actions/submit.ts` and redeploy. |

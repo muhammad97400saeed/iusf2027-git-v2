@@ -144,7 +144,7 @@ private.rate_limit_hits, private.tracking_attempts (not exposed through the API)
 | `abstract_themes`, `project_themes` | every chosen theme | PK (submission, theme); deferred triggers: at least one, only themes of the submission's faculties. A conference theme is accepted only on submissions that already had it |
 | `submission_status_history` | every status change with note, actor, time | written by functions |
 | `admin_users` | role key (FK to `admin_roles`), active flag, `must_change_password`, `last_sign_in_at` | `assigned_faculty_id`; triggers: the last active super admin cannot be removed/demoted, nobody changes their own role, status or faculty |
-| `admin_user_faculties` | allowed faculties: whose submissions an admin may see | PK (user, faculty); readable by the person and by `users.manage`; written only by `admin_save_user` |
+| `admin_user_faculties` | allowed faculties: whose joint projects with the assigned faculty an admin may see | PK (user, faculty); readable by the person and by `users.manage`; written only by `admin_save_user` |
 | `admin_roles` | system roles (`super_admin`, `conference_admin`, `reviewer`, `read_only`) + custom roles; bilingual names | system roles cannot be deleted or renamed |
 | `admin_permissions` | 14 permission keys with bilingual labels; `grantable = false` for `users.manage`, `audit.view` | |
 | `role_permissions` | the permission matrix | trigger: reserved permissions only for super_admin |
@@ -163,7 +163,7 @@ Status enum: `submitted`, `under_review`, `accepted`, `rejected`, `needs_revisio
 | `student_my_submissions()` | authenticated | the caller's own submissions (student-accounts mode) |
 | `check_rate_limit(key, max, window)` | service role only | fixed-window limiter (hashed keys) |
 | `admin_my_permissions()` | authenticated | role, names and effective permissions for the UI |
-| `admin_list_submissions(…, p_scope)` / `admin_get_submission` | `view_all`, or `review` for assigned ones | lists/details of the allowed faculties; contact data masked without `view_contact`; ID/phone search only with `view_contact` |
+| `admin_list_submissions(…, p_scope)` / `admin_get_submission` | `view_all`, or `review` for assigned ones | lists/details of the visible submissions (*Access by faculty*); contact data masked without `view_contact`; ID/phone search only with `view_contact` |
 | `admin_export_submissions` | `export` + `view_all` | full rows for CSV/XLSX; audited |
 | `admin_set_status`, `admin_set_team_message` | `decide` | bulk status + note; message shown on the tracking page |
 | `admin_set_notes` | `notes` | internal notes |
@@ -175,7 +175,8 @@ Status enum: `submitted`, `under_review`, `accepted`, `rejected`, `needs_revisio
 | `admin_save_user(…)` | `users.manage` | creates or changes an admin: role, status, assigned and allowed faculties, all or nothing |
 | `admin_delete_submission` | `delete` | removes spam/test submissions with assignments and reviews |
 | `admin_record_sign_in`, `admin_password_changed`, `admin_log_event` | admins | session bookkeeping + audit |
-| `private.allowed_faculties()`, `submission_in_scope(…)`, `require_scope(…)` | the `admin_*` functions | the faculties of the caller (a super admin: all); refuse a submission outside them with `42501` |
+| `private.visible_submissions(type, user)` | the functions below | **the rule of access by faculty, written once**: the ids of the submissions a person may see |
+| `private.submission_in_scope(…)`, `require_scope(…)`, `scope_faculties(…)` | the `admin_*` functions | is one submission visible; refuse a submission that is not with `42501`; the faculties for filters and statistics |
 | `private.has_permission(…)`, `has_any_permission(…)`, `can_view_submission(…)` | RLS policies and functions | active admin, no pending password change, role holds the permission (`SECURITY DEFINER`, fixed `search_path`) |
 
 ### Row Level Security and permission summary
@@ -184,7 +185,7 @@ Status enum: `submitted`, `under_review`, `accepted`, `rejected`, `needs_revisio
 |---|---|---|---|
 | faculties / themes / committee | read published | read published | read all; write with `faculties.manage` / `content.manage` |
 | site_settings / content_blocks | read | read | update with `settings.manage` / `content.manage`; student-account switch only with `users.manage` (trigger) |
-| teams, members, submissions, history, assignments, reviews, audit log | — | — (no table grants) | only through `admin_*` functions, which check permissions and allowed faculties and mask contacts |
+| teams, members, submissions, history, assignments, reviews, audit log | — | — (no table grants) | only through `admin_*` functions, which check permissions and access by faculty and mask contacts |
 | submission writes | via `submit_*` (server, service role) | — | status / notes / messages / assignments / evaluations via functions |
 | admin_users, admin_user_faculties | — | own rows | read all with `users.manage`; nobody writes their own access |
 | admin_roles / role_permissions | — | read if admin | write with `users.manage` (reserved permissions blocked by trigger) |
@@ -207,14 +208,22 @@ Grants are explicit (not reliant on platform defaults) and `EXECUTE` on submissi
 
 ### Access by faculty
 
-A permission says **what** an admin can do, the allowed faculties say **with which submissions**. Both are needed, and both are checked in PostgreSQL:
+A permission says **what** an admin can do, the faculties say **with which submissions**. Both are needed, and both are checked in PostgreSQL. The rule is in one place, `private.visible_submissions`:
 
-- `admin_list_submissions`, `admin_get_submission`, `admin_export_submissions`, `admin_dashboard_stats`, `admin_reports`, `admin_my_overview` return only submissions of `private.allowed_faculties()`. Filters and ids in a request can narrow this, never widen it.
-- `admin_set_status`, `admin_set_notes`, `admin_set_team_message`, `admin_assign_reviewer`, `admin_save_review`, `admin_delete_submission` refuse the whole call if one submission is outside them.
-- A joint project is in scope when at least one of its faculties is allowed. Its other faculties are then visible too, since it is one record.
-- An assigned reviewer needs the faculty as well: taking the faculty away hides the submission at once.
-- No list means no access. Super admins see everything; no list is stored for them.
-- `assigned_faculty_id` is information only and is never used for access.
+| Person | Abstracts | Projects |
+|---|---|---|
+| active super admin | all | all |
+| any other active admin | none | those with their assigned faculty **and** at least one *other* allowed faculty |
+| inactive, or without an assigned faculty, or without another allowed faculty | none | none |
+
+
+- `admin_list_submissions`, `admin_get_submission`, `admin_export_submissions`, `admin_dashboard_stats`, `admin_reports`, `admin_my_overview` return only submissions of `private.visible_submissions()`. Counts and pages are calculated after this limit. Filters and ids in a request can narrow this, never widen it.
+- `admin_set_status`, `admin_set_notes`, `admin_set_team_message`, `admin_assign_reviewer`, `admin_save_review`, `admin_delete_submission` refuse the whole call if one submission is not visible.
+- A visible project is shown whole, with its other faculties, since it is one record.
+- The assigned faculty in the list of allowed ones does not count: otherwise it would open the projects of that faculty alone. The form does not offer it, and saving leaves it out.
+- An assigned reviewer needs the faculties as well: taking one away hides the submission at once. `admin_assign_reviewer` refuses a reviewer who can't see the submission, so abstracts can be assigned only to super admins.
+- The rights of each request are read from the database, not from the session, so a change applies to the next request.
+- `src/lib/auth/faculty-access.ts` repeats the rule for what the pages show (who can be offered as a reviewer, which faculties the filter lists). It never decides about access.
 
 ### Prisma
 
