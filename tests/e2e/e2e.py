@@ -625,7 +625,7 @@ async def t_review_flow(ctx):
     await admin.close()
 
 
-@test("Read-only admin: views records and reports, contacts masked, no changes or exports")
+@test("Read-only admin: views records and reports, contacts shown only in joint projects, no changes or exports")
 async def t_readonly(ctx):
     page = await ctx.new_page()
     await login(page, "readonly")
@@ -636,16 +636,21 @@ async def t_readonly(ctx):
     assert "Only Super Admins" not in await page.content()
     await page.locator("table a", has_text="IUSF27-A-").first.click()
     await expect(page.locator("main")).to_contain_text("Faculty of Computers and Information Technology")
+    await expect(page.locator("main")).to_contain_text("partly hidden")
+    assert await page.locator("a[href^='https://wa.me/']").count() == 0
     await page.goto(f"{BASE}/en/admin/projects")
     assert await page.locator("tbody tr").count() == 1
-    await expect(page.locator("main")).to_contain_text("partly hidden")
+    assert "partly hidden" not in await page.locator("main").inner_text()
     assert await page.locator("a:has-text('Export CSV')").count() == 0
     assert await page.locator("input[name=select-all], thead input[type=checkbox]").count() == 0
     await page.locator("table a", has_text="IUSF27-P-").first.click()
     await page.wait_for_load_state("networkidle")
     assert await page.locator("button:has-text('Update status')").count() == 0
     assert await page.locator("button:has-text('Save notes')").count() == 0
-    assert await page.locator("a[href^='https://wa.me/']").count() == 0
+    text = await page.locator("main").inner_text()  # a joint project: full contact data
+    assert "ENG-3301" in text and "+201005551234" in text and "partly hidden" not in text
+    assert await page.locator("a[href^='https://wa.me/']").count() == 1
+    await shot(page, "42-readonly-joint-project-en")
     r = await page.request.get(f"{BASE}/api/admin/export?type=project&format=csv")
     assert r.status == 403
     await page.goto(f"{BASE}/en/admin/reports")

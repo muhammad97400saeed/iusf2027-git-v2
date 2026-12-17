@@ -163,7 +163,7 @@ Status enum: `submitted`, `under_review`, `accepted`, `rejected`, `needs_revisio
 | `student_my_submissions()` | authenticated | the caller's own submissions (student-accounts mode) |
 | `check_rate_limit(key, max, window)` | service role only | fixed-window limiter (hashed keys) |
 | `admin_my_permissions()` | authenticated | role, names and effective permissions for the UI |
-| `admin_list_submissions(…, p_scope)` / `admin_get_submission` | `view_all`, or `review` for assigned ones | lists/details of the visible submissions (*Access by faculty*); contact data masked without `view_contact`; ID/phone search only with `view_contact` |
+| `admin_list_submissions(…, p_scope)` / `admin_get_submission` | `view_all`, or `review` for assigned ones | lists/details of the visible submissions (*Access by faculty*); contact data masked without `view_contact`, except in joint projects for holders of `view_all`; ID/phone search only where it is shown |
 | `admin_export_submissions` | `export` + `view_all` | full rows for CSV/XLSX; audited |
 | `admin_set_status`, `admin_set_team_message` | `decide` | bulk status + note; message shown on the tracking page |
 | `admin_set_notes` | `notes` | internal notes |

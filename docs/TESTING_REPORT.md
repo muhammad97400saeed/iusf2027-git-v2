@@ -8,7 +8,7 @@
 | ESLint (Next.js + React Compiler rules) | `npm run lint` | ✅ 0 problems |
 | Production build | `npm run build` | ✅ succeeds (also succeeds with **no** environment variables set) |
 | Unit tests | `npm test` | ✅ **85 / 85** |
-| Database, RLS and Prisma tests | `npm run test:db` | ✅ **153 / 153** |
+| Database, RLS and Prisma tests | `npm run test:db` | ✅ **154 / 154** |
 | End-to-end browser tests | `npm run test:e2e` | ✅ **32 / 32** |
 | Accessibility scan (axe-core, WCAG 2.1 A/AA) | `npm run test:a11y` | ✅ **0 violations** on 18 pages (EN + AR, public, tracking, admin incl. roles, users, reports, audit, account; forms with the theme checkboxes open, users with the edit row open) |
 | Dependency audit (`npm audit --omit=dev`) | — | ⚠️ 5 *moderate* advisories, see §6 |
@@ -20,7 +20,7 @@
 | Next.js application | **Real** production build (`next build` + `next start`) |
 | Prisma Client | **Real**, connected with a login that is not a superuser, like `postgres` on Supabase |
 | `@supabase/supabase-js` / `@supabase/ssr` (Auth and Storage) | **Real** libraries, unchanged code paths |
-| PostgreSQL schema, constraints, triggers, functions, **Row Level Security**, grants | **Real** — PostgreSQL 17 with the eleven project migrations and the Prisma seeder applied. Upgrading was tested too: a database as it was before migrations 800 and 900, with three submissions (one under a conference theme), keeps every submission unchanged and ends with the same content as a new one |
+| PostgreSQL schema, constraints, triggers, functions, **Row Level Security**, grants | **Real** — PostgreSQL 17 with the twelve project migrations and the Prisma seeder applied. Upgrading was tested too: a database as it was before migrations 800 and 900, with three submissions (one under a conference theme), keeps every submission unchanged and ends with the same content as a new one |
 | Supabase roles (`anon`, `authenticated`, `service_role`), `auth.uid()`, storage tables | Emulated in `tests/db/supabase-stub.sql` (same names and semantics as Supabase) |
 | Supabase HTTP APIs (PostgREST, GoTrue auth, Storage) | **Emulated** by `tests/e2e/supabase-shim.mjs`; the website uses it only for Auth and Storage. Each request runs in a transaction as the JWT's role with `request.jwt.claims` set — exactly how PostgREST applies RLS. Auth emulation includes server-side sessions (revoked by global sign-out), e-mail one-time codes (readable by the tests) and invitations |
 | Browser | Google Chrome (headless) via Playwright |
@@ -79,7 +79,7 @@ The real Supabase CLI (Docker) and the PostgREST/GoTrue binaries could not be do
 | Super Admin / Conference Admin / Reviewer / Read-Only Admin | DB *roles and permissions* + *review workflow* suites; E2E *Reviewer*, *Review workflow*, *Read-only admin*, *Conference admin*, *Super admin* tests | ✅ |
 | Reviewer: view and evaluate **assigned** submissions only | DB: unassigned → nothing, evaluation refused; assigned → masked contacts, evaluation saved/updated, cannot change status; E2E end to end | ✅ |
 | Read-only: view records and reports without modifying | DB: every write function and export → 42501; E2E: no status/notes forms, no exports (UI + API 403), reports visible, content page forbidden | ✅ |
-| Access by faculty: everyone except a Super Admin sees the abstracts and projects of the assigned faculty, **and** its joint projects with at least one allowed faculty; nothing else | DB *access by faculty* (33 tests): lists, details, search, filters, paging, statistics, reports and exports follow the rule for every combination of faculties; a mixed selection changes nothing; with no allowed faculty the own faculty stays visible; without an assigned faculty nothing is; same for Read-Only, Reviewer (with assignment) and inactive accounts; nobody changes their own access, not even directly in the tables. E2E: an admin of Engineering with Computers & IT and Physical Therapy sees, opens and exports their five projects out of eight and only the Engineering abstract; addresses, filters, search and export parameters give nothing more; changes apply from the next request; a deactivated account is refused although its session is still open | ✅ |
+| Access by faculty: everyone except a Super Admin sees the abstracts and projects of the assigned faculty, **and** its joint projects with at least one allowed faculty; nothing else | DB *access by faculty* (34 tests): lists, details, search, filters, paging, statistics, reports and exports follow the rule for every combination of faculties; a mixed selection changes nothing; with no allowed faculty the own faculty stays visible; without an assigned faculty nothing is; same for Read-Only, Reviewer (with assignment) and inactive accounts; nobody changes their own access, not even directly in the tables. E2E: an admin of Engineering with Computers & IT and Physical Therapy sees, opens and exports their five projects out of eight and only the Engineering abstract; addresses, filters, search and export parameters give nothing more; changes apply from the next request; a deactivated account is refused although its session is still open | ✅ |
 | Configurable roles | E2E creates a custom role copying Read-Only, adds a permission, deletes it; DB: reserved permissions (`users.manage`, `audit.view`) cannot be granted, system roles cannot be deleted, custom roles cannot pose as system roles | ✅ |
 | Server + RLS enforcement; no submission data to unauthorised users | DB: no signed-in user can `SELECT` submission tables; all access through permission-checked definer functions; ID/phone search disabled without the contact permission | ✅ |
 | No public/hardcoded credentials; secure first Super Admin | Code contains no credentials; setup page 404 while a Super Admin exists (E2E), token-gated, constant-time, fail-closed rate limit; CLI and SQL alternatives documented | ✅ |
@@ -96,7 +96,7 @@ The real Supabase CLI (Docker) and the PostgREST/GoTrue binaries could not be do
 | No critical runtime errors | E2E run with no server errors; error boundaries for failures | ✅ |
 | No broken routes | link crawl + 404 test | ✅ |
 | No exposed secrets | service key only read in `src/lib/env.ts` (throws if called in a browser) and server modules marked `server-only`; `.env*` git-ignored; grep shows no key in client code | ✅ |
-| Supabase RLS policies verified | 153 database tests (§4) | ✅ |
+| Supabase RLS policies verified | 154 database tests (§4) | ✅ |
 | Vercel deployment configuration valid | standard Next.js project, no custom build settings, Node runtime, `serverExternalPackages` for ExcelJS; verified build without env vars | ✅ (live deploy is a manual step) |
 
 ## 3. Unit tests (85) — `tests/unit`
@@ -108,9 +108,9 @@ The real Supabase CLI (Docker) and the PostgREST/GoTrue binaries could not be do
 - **faculty-access.test.ts** — the rule of access by faculty as the pages use it: every example of the specification, the assigned faculty ticked as allowed too, no assigned or allowed faculty, abstracts, Super Admin.
 - **helpers.test.ts** — rich-text parsing, content tokens, date range/deadline formatting, days-left in Cairo time, deadline input round-trip incl. summer time, CSV BOM/escaping/formula-injection protection.
 
-## 4. Database, RLS and Prisma tests (153) — `tests/db`
+## 4. Database, RLS and Prisma tests (154) — `tests/db`
 
-### `database.test.ts` (136)
+### `database.test.ts` (137)
 
 - **Rights:** visitors can change no table, signed-in users only the eight that admins edit (and there the access rules decide); in the private schema only the five permission checks can be called.
 - **Public (anon):** reads published faculties (8) and themes (44); unpublished faculty hides itself and its themes; unpublished theme hidden; **cannot read** teams, team members, abstracts, projects, project faculties, history, assignments, reviews, audit log, admin users; cannot write content; cannot call `submit_*`, `track_submission`, admin functions or the rate limiter; cannot reach the private schema.
@@ -158,7 +158,7 @@ Runs the website's own database code (`src/lib/db`, `src/lib/data`) and the seed
 18. Public tracking: wrong key refused; key works; leader ID + WhatsApp works (Arabic); no PII on the page or in the URL
 19. Reviewer: nothing without an assignment, no exports (UI + API), no settings/content/users/roles/reports/audit
 20. Review workflow (joint project): Conference Admin assigns → reviewer sees masked contacts and evaluates → decision + team message → visible on the tracking page
-21. Read-Only Admin: abstracts of the own faculty, projects and reports visible, contacts masked, no changes, no exports
+21. Read-Only Admin: abstracts of the own faculty, projects and reports visible, contacts shown in joint projects and masked elsewhere, no changes, no exports
 22. Conference Admin theme management reflected on the public site and form
 23. Super Admin dashboard, search, filters, CSV + Excel export
 24. Submission detail (team, leader, WhatsApp link, GitHub link)

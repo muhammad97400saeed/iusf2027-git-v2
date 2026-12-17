@@ -685,10 +685,9 @@ describe("review workflow: assignments, evaluations, decisions", () => {
     expect(reports.reviewers.some((r: any) => r.assigned >= 1)).toBe(true);
   });
 
-  it("read-only admin can view and report but not modify, export or see contact details", async () => {
+  it("read-only admin can view and report but not modify or export", async () => {
     const list = await adminCall(users.readOnly, "select public.admin_list_submissions('project') r");
     expect(list.total).toBeGreaterThan(0);
-    expect(list.masked).toBe(true);
     expect(await adminCall(users.readOnly, "select public.admin_reports() r")).toBeTruthy();
     for (const sql of [
       "select public.admin_set_status('project', array[$1]::uuid[], 'rejected')",
@@ -960,6 +959,33 @@ describe("access by faculty: the own faculty, and joint projects with allowed fa
     } finally {
       await db.query("delete from public.role_permissions where role_key = 'conference_admin' and permission_key = 'submissions.delete'");
     }
+  });
+
+  it("without the contact permission: full contact data in joint projects only, hidden elsewhere", async () => {
+    await save(users.superAdmin, { role: "read_only", assigned: eng, allowed: [cs] });
+    const hidden = /•/;
+    const row = async (type: "abstract" | "project", search: string) =>
+      adminCall(people.target, "select public.admin_list_submissions($1, $2, null, null, null, 'newest', 25, 0, true) r", [type, search]);
+    for (const [type, s, full] of [
+      ["project", projects["eng+cs"], true], ["project", projects["eng+cs+pharmacy"], true], ["project", projects.eng, false], ["abstract", abstracts.eng, false],
+    ] as ["abstract" | "project", { id: string; reference_code: string }, boolean][]) {
+      const listed = await row(type, s.reference_code);
+      const detail = await open(people.target, type, s.id);
+      expect([listed.masked, detail.contact_masked]).toEqual([!full, !full]);
+      for (const value of [listed.rows[0].whatsapp, listed.rows[0].leader.student_id, ...listed.rows[0].members.map((m: any) => m.student_id),
+        detail.team.whatsapp, ...detail.members.map((m: any) => m.student_id)]) {
+        expect(hidden.test(value)).toBe(!full);
+      }
+      // the search finds a student ID only where it is shown
+      const { rows } = await db.query(
+        `select m.student_id, t.whatsapp from public.team_members m join public.teams t on t.id = m.team_id
+          where m.is_leader and t.id = (select team_id from public.${type}_submissions where id = $1)`, [s.id]);
+      for (const term of [rows[0].student_id, rows[0].whatsapp]) {
+        expect((await row(type, term)).rows.some((r: any) => r.id === s.id)).toBe(full);
+      }
+    }
+    expect((await adminCall(people.target, all("project"))).masked).toBe(true); // the own project is in the list too
+    expect(await open(people.target, "project", projects["cs+pt"].id)).toBeNull(); // nothing new is visible
   });
 
   it("exports, statistics and reports cover only the visible submissions", async () => {
