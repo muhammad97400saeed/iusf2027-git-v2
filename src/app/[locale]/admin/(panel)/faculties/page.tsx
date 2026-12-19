@@ -43,6 +43,7 @@ export default async function FacultiesAdmin({ params }: { params: Promise<{ loc
                 action={moveFaculty}
                 locale={locale}
                 hidden={{ id: f.id }}
+                progressive
                 className="card h-full p-5 hover:border-brand-700"
               >
                 <div className="flex gap-3">

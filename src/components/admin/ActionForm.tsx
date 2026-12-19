@@ -29,6 +29,7 @@ export function ActionForm({
   hidden,
   messagePosition = "bottom",
   encType,
+  progressive = false,
 }: {
   action: Action;
   locale: string;
@@ -39,6 +40,13 @@ export function ActionForm({
   hidden?: Record<string, string>;
   messagePosition?: "top" | "bottom" | "none";
   encType?: "multipart/form-data";
+  /**
+   * Submit through the form's `action`, so it also works before the page has
+   * hydrated (a click on a fresh page is sent to the server instead of
+   * reloading it). Only for forms without fields to keep: React resets the
+   * form after the action, and `confirm` is not asked.
+   */
+  progressive?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, initialActionState);
   const ref = useRef<HTMLFormElement>(null);
@@ -65,14 +73,19 @@ export function ActionForm({
       ref={ref}
       encType={encType}
       className={className}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (pending) return;
-        if (confirm && !window.confirm(confirm)) return;
-        const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-        const data = new FormData(e.currentTarget, submitter ?? undefined);
-        startTransition(() => formAction(data));
-      }}
+      action={progressive ? formAction : undefined}
+      onSubmit={
+        progressive
+          ? undefined
+          : (e) => {
+              e.preventDefault();
+              if (pending) return;
+              if (confirm && !window.confirm(confirm)) return;
+              const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+              const data = new FormData(e.currentTarget, submitter ?? undefined);
+              startTransition(() => formAction(data));
+            }
+      }
     >
       <PendingContext.Provider value={pending}>
       <input type="hidden" name="locale" value={locale} />
