@@ -3,6 +3,7 @@ import { cache } from "react";
 import { dbAsAnon } from "@/lib/db";
 import { databaseUrl } from "@/lib/env";
 import { fromDbDate } from "@/lib/format";
+import { sortForDisplay } from "@/lib/faculty-order";
 import {
   FALLBACK_SETTINGS,
   type CommitteeMember,
@@ -35,7 +36,8 @@ export const getSettings = cache(async (): Promise<SiteSettings> => {
 export const getFaculties = cache(async (): Promise<Faculty[]> => {
   if (!databaseUrl()) return [];
   const rows = await dbAsAnon().faculty.findMany({ orderBy: [{ sort_order: "asc" }, { name_en: "asc" }] });
-  return rows as Faculty[];
+  // Display order is fixed in code (src/lib/faculty-order.ts), not by sort_order.
+  return sortForDisplay(rows as Faculty[]);
 });
 
 export const getThemes = cache(async (): Promise<Theme[]> => {

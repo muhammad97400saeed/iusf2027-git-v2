@@ -3,6 +3,7 @@ import { parseRichText, contentText } from "@/lib/content";
 import { daysUntil, formatDateRange, formatDeadline, fromCairoLocalInput, toCairoLocalInput } from "@/lib/format";
 import { toCsv } from "@/lib/export";
 import { FALLBACK_SETTINGS } from "@/lib/data/types";
+import { FACULTY_DISPLAY_ORDER, sortForDisplay } from "@/lib/faculty-order";
 
 describe("rich text", () => {
   it("splits paragraphs and bullet lists", () => {
@@ -48,5 +49,20 @@ describe("CSV export", () => {
     expect(csv).toContain('"x,y"');
     expect(csv).toContain(`"'=HYPERLINK(""evil"")"`);
     expect(csv).toContain("نص عربي,3");
+  });
+});
+
+describe("faculty display order", () => {
+  const stored = ["computers-it", "engineering", "physical-therapy", "dentistry", "pharmacy", "nursing", "business-economics", "arts"];
+  it("shows the eight faculties in the fixed order, whatever the stored order", () => {
+    expect(sortForDisplay(stored.map((slug) => ({ slug }))).map((f) => f.slug)).toEqual([
+      "physical-therapy", "arts", "nursing", "computers-it", "engineering", "business-economics", "dentistry", "pharmacy",
+    ]);
+    expect(sortForDisplay([...stored].reverse().map((slug) => ({ slug }))).map((f) => f.slug)).toEqual([...FACULTY_DISPLAY_ORDER]);
+  });
+  it("puts unlisted faculties last, in their stored order, without changing the input", () => {
+    const input = [{ slug: "new-b" }, { slug: "pharmacy" }, { slug: "new-a" }, { slug: "arts" }];
+    expect(sortForDisplay(input).map((f) => f.slug)).toEqual(["arts", "pharmacy", "new-b", "new-a"]);
+    expect(input.map((f) => f.slug)).toEqual(["new-b", "pharmacy", "new-a", "arts"]);
   });
 });

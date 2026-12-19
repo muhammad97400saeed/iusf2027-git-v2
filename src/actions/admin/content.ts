@@ -110,45 +110,6 @@ export async function deleteFaculty(_prev: ActionState, form: FormData): Promise
   redirect(`/${locale}/admin/faculties`);
 }
 
-/**
- * Moves a faculty one place up or down, then numbers all faculties 1…n in the
- * order the website shows them (sort_order, then English name).
- */
-export async function moveFaculty(_prev: ActionState, form: FormData): Promise<ActionState> {
-  const locale = localeOf(form);
-  const t = getDictionary(locale).admin;
-  const guard = await guardAction("faculties.manage");
-  if (!guard.ok) return failed(t.errors.forbidden);
-  const id = str(form, "id");
-  const direction = str(form, "direction");
-  if (!UUID.test(id) || (direction !== "up" && direction !== "down")) return failed(t.errors.validation);
-  try {
-    const order = await guard.db.faculty.findMany({
-      select: { id: true, sort_order: true },
-      orderBy: [{ sort_order: "asc" }, { name_en: "asc" }],
-    });
-    const from = order.findIndex((f) => f.id === id);
-    if (from === -1) return failed(t.errors.forbidden);
-    const to = direction === "up" ? from - 1 : from + 1;
-    if (to < 0 || to >= order.length) return done(t.faculties.orderSaved);
-    [order[from], order[to]] = [order[to], order[from]];
-    const changes = order.filter((f, i) => f.sort_order !== i + 1).length;
-    // One statement, so the faculties are never left half renumbered. It runs
-    // as the admin: Row Level Security allows it only with faculties.manage.
-    const ids = order.map((f) => f.id);
-    const count = await guard.db.$executeRaw`
-      update public.faculties f
-         set sort_order = v.ord::int
-        from unnest(${ids}::uuid[]) with ordinality as v(id, ord)
-       where f.id = v.id and f.sort_order is distinct from v.ord::int`;
-    if (changes > 0 && count === 0) return failed(t.errors.forbidden);
-  } catch (e) {
-    return failed(dbMessage(t, dbError("faculties", e)));
-  }
-  refreshSite();
-  return done(t.faculties.orderSaved);
-}
-
 async function uploadImage(
   supabase: Extract<Awaited<ReturnType<typeof guardAction>>, { ok: true }>["supabase"],
   file: File,

@@ -618,11 +618,6 @@ const ar: Dictionary = {
       backToList: "جميع الكليات",
       details: "صفحة الكلية",
       media: "الصور",
-      orderHint: "تحدد الأسهم ترتيب تبويبات الكليات وقائمة الكليات والنماذج في الموقع.",
-      position: "الترتيب {n}",
-      moveUp: "تحريك {name} لأعلى",
-      moveDown: "تحريك {name} لأسفل",
-      orderSaved: "تم حفظ الترتيب.",
       fields: {
         slug: "عنوان الصفحة (slug)",
         slugHint: "أحرف إنجليزية صغيرة وأرقام وشرطات، مثل physical-therapy.",

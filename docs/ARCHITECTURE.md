@@ -305,4 +305,4 @@ Dates, deadlines, open/closed, word limits, team-size limits, contact details, s
 
 Environment: the connection settings in `.env.example`; optional `ADMIN_SETUP_TOKEN`, `ADMIN_IDLE_TIMEOUT_MINUTES`, `ADMIN_MAX_SESSION_HOURS`, `DATABASE_CA_CERT`.
 
-Code-level constants: submission rate limit (`src/actions/submit.ts`), sign-in / reset / tracking / code limits (`src/actions/admin/auth.ts`, `track.ts`, `student.ts`), tracking lock-out (8 per hour, `track_submission`), password policy (`src/lib/auth/password.ts`), minimum fill time (2 s), minimum text length (10 words), technical team cap (50).
+Code-level constants: faculty display order (`src/lib/faculty-order.ts`; the *Order* field only places faculties that are not in that list), submission rate limit (`src/actions/submit.ts`), sign-in / reset / tracking / code limits (`src/actions/admin/auth.ts`, `track.ts`, `student.ts`), tracking lock-out (8 per hour, `track_submission`), password policy (`src/lib/auth/password.ts`), minimum fill time (2 s), minimum text length (10 words), technical team cap (50).

@@ -616,11 +616,6 @@ const en = {
       backToList: "All faculties",
       details: "Faculty page",
       media: "Images",
-      orderHint: "The arrows set the order of the faculty tabs, the faculty list and the forms on the website.",
-      position: "Position {n}",
-      moveUp: "Move {name} up",
-      moveDown: "Move {name} down",
-      orderSaved: "Order saved.",
       fields: {
         slug: "Web address (slug)",
         slugHint: "Lowercase letters, numbers and dashes, e.g. physical-therapy.",

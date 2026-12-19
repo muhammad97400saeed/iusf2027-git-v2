@@ -29,7 +29,6 @@ export function ActionForm({
   hidden,
   messagePosition = "bottom",
   encType,
-  progressive = false,
 }: {
   action: Action;
   locale: string;
@@ -40,13 +39,6 @@ export function ActionForm({
   hidden?: Record<string, string>;
   messagePosition?: "top" | "bottom" | "none";
   encType?: "multipart/form-data";
-  /**
-   * Submit through the form's `action`, so it also works before the page has
-   * hydrated (a click on a fresh page is sent to the server instead of
-   * reloading it). Only for forms without fields to keep: React resets the
-   * form after the action, and `confirm` is not asked.
-   */
-  progressive?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, initialActionState);
   const ref = useRef<HTMLFormElement>(null);
@@ -73,19 +65,14 @@ export function ActionForm({
       ref={ref}
       encType={encType}
       className={className}
-      action={progressive ? formAction : undefined}
-      onSubmit={
-        progressive
-          ? undefined
-          : (e) => {
-              e.preventDefault();
-              if (pending) return;
-              if (confirm && !window.confirm(confirm)) return;
-              const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-              const data = new FormData(e.currentTarget, submitter ?? undefined);
-              startTransition(() => formAction(data));
-            }
-      }
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (pending) return;
+        if (confirm && !window.confirm(confirm)) return;
+        const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+        const data = new FormData(e.currentTarget, submitter ?? undefined);
+        startTransition(() => formAction(data));
+      }}
     >
       <PendingContext.Provider value={pending}>
       <input type="hidden" name="locale" value={locale} />
@@ -104,31 +91,18 @@ export function SubmitButton({
   className = "btn btn-primary",
   name,
   value,
-  label,
-  disabled = false,
 }: {
   children: React.ReactNode;
   pendingLabel?: string;
   className?: string;
   name?: string;
   value?: string;
-  /** Accessible name and tooltip, for buttons that show only an icon. */
-  label?: string;
-  disabled?: boolean;
 }) {
   const status = useFormStatus();
   const fromForm = useContext(PendingContext);
   const pending = fromForm ?? status.pending;
   return (
-    <button
-      type="submit"
-      className={className}
-      disabled={pending || disabled}
-      name={name}
-      value={value}
-      aria-label={label}
-      title={label}
-    >
+    <button type="submit" className={className} disabled={pending} name={name} value={value}>
       {pending && <span className="size-4 animate-spin rounded-full border-2 border-current/30 border-t-current" aria-hidden="true" />}
       {pending && pendingLabel ? pendingLabel : children}
     </button>
