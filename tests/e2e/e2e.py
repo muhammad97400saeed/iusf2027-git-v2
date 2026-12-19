@@ -170,6 +170,9 @@ async def t_faculties(ctx):
     tabs = page.locator("nav[aria-label='Faculty pages'] a")
     assert await tabs.count() == 8
     hrefs = [await tabs.nth(i).get_attribute("href") for i in range(8)]
+    order = [href.rsplit("/", 1)[-1] for href in hrefs]
+    assert order == ["physical-therapy", "arts", "nursing", "computers-it",
+                     "engineering", "business-economics", "dentistry", "pharmacy"], order
     for href in hrefs:
         slug = href.rsplit("/", 1)[-1]
         for locale in ("en", "ar"):

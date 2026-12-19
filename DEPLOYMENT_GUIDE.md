@@ -146,19 +146,22 @@ The migration files are applied in file-name order:
 | `20261217001000_cross_faculty_projects.sql` | who sees which submissions: every admin except a Super Admin sees only joint projects of their assigned faculty and at least one other allowed faculty, and no abstracts (corrected by the next file). Functions only; no table, row or policy changes |
 | `20261217001100_own_faculty_access.sql` | the assigned faculty always gives access to its own abstracts and projects; allowed faculties add only joint projects with it. Two functions; no table, row or policy changes |
 | `20261217001200_joint_project_contacts.sql` | joint projects show full student IDs and WhatsApp numbers to every admin who may view them, except reviewers. Two functions; no table, row or policy changes |
+| `20261219001300_faculty_order.sql` | existing databases only: new order of the faculty tabs (Physical Therapy, Arts, Nursing, Computers & IT, Engineering, Business, Dentistry, Pharmacy). Changes nothing if the order was already edited in the dashboard |
 
 Every file is **idempotent** (safe to run twice).
 
 > **Upgrading a site from before December 2026 (one theme per submission)?**
 >
 > 1. Make a database dump (§16).
-> 2. Apply `20261216000800_themes_and_faculty_access.sql`, then `20261216000900_final_content.sql`, `20261217001000_cross_faculty_projects.sql`, `20261217001100_own_faculty_access.sql` and `20261217001200_joint_project_contacts.sql` (below, *a single file*). The old website keeps working in the meantime, except that the conference themes can no longer be chosen in the forms.
+> 2. Apply `20261216000800_themes_and_faculty_access.sql`, then `20261216000900_final_content.sql`, `20261217001000_cross_faculty_projects.sql`, `20261217001100_own_faculty_access.sql`, `20261217001200_joint_project_contacts.sql` and `20261219001300_faculty_order.sql` (below, *a single file*). The old website keeps working in the meantime, except that the conference themes can no longer be chosen in the forms.
 > 3. Deploy this version.
 > 4. 🌐 **Admin users**: choose the assigned faculty and the allowed faculties of every Conference Admin, Reviewer and Read-Only Admin. Until then they see no submissions.
 >
 > Submissions keep their theme, also a conference theme. Faculty themes that are not in the final list are hidden, not deleted.
 >
-> **Upgrading from the version where an allowed faculty opened all its submissions?** Apply `20261217001000_cross_faculty_projects.sql`, `20261217001100_own_faculty_access.sql` and `20261217001200_joint_project_contacts.sql` (below, *a single file*), then deploy. Check under **Admin users** that everyone except the Super Admins has an assigned faculty.
+> **Upgrading from the version where an allowed faculty opened all its submissions?** Apply `20261217001000_cross_faculty_projects.sql`, `20261217001100_own_faculty_access.sql`, `20261217001200_joint_project_contacts.sql` and `20261219001300_faculty_order.sql` (below, *a single file*), then deploy. Check under **Admin users** that everyone except the Super Admins has an assigned faculty.
+>
+> **Upgrading from the version with the old faculty order (Computers & IT first)?** Apply `20261219001300_faculty_order.sql` (below, *a single file*). No deploy is needed for the order itself; the faculty order can also be set by hand under 🌐 **Faculties & themes** → each faculty → *Order*.
 >
 > **Upgrading from a version without Prisma?** Add `DATABASE_URL` on Vercel (§11) **before** deploying this version, otherwise the site shows *This site needs to be configured*. Then apply `20261215000700_tighten_rights.sql` (below, *a single file*); it only removes rights that the website does not use. No seeding is needed.
 >
@@ -596,7 +599,7 @@ curl "https://YOUR-REF.supabase.co/rest/v1/abstract_submissions?select=*" \
 | Logo/banner upload: "The image could not be uploaded" | Bucket missing, file >5 MB, or not PNG/JPEG/WebP | Re-run `20261212000400_storage.sql`; use a smaller PNG/JPEG/WebP. |
 | `npm run db:setup` stops with `P1000` or `P1013` | The password in `DIRECT_URL` is wrong, or has special characters that are not percent-encoded | Correct it (§3) and run the command again; nothing was created. |
 | `supabase link` fails with password error | Wrong database password | Reset it in Supabase → Project Settings → Database. |
-| `supabase db push`: "Remote migration versions not found in local migrations directory" | The tables were created with Option A or B (§5), which keep no migration history | Keep using Option A or B, or run `npx supabase migration repair --status applied 20261212000100 20261212000200 20261212000300 20261212000400 20261212000500 20261213000600 20261215000700 20261216000800 20261216000900 20261217001000 20261217001100 20261217001200`. |
+| `supabase db push`: "Remote migration versions not found in local migrations directory" | The tables were created with Option A or B (§5), which keep no migration history | Keep using Option A or B, or run `npx supabase migration repair --status applied 20261212000100 20261212000200 20261212000300 20261212000400 20261212000500 20261213000600 20261215000700 20261216000800 20261216000900 20261217001000 20261217001100 20261217001200 20261219001300`. |
 | Vercel build: `Node.js version … is not supported` | Old Node selected | Settings → General → Node.js 20.x or 22.x. |
 | Domain stuck on *Invalid Configuration* | DNS record missing / not propagated | Check the CNAME/A record (§13); wait up to 24 h for DNS. |
 | Students see "Too many submissions from this network" | Rate limit (8 submissions / 10 min per network) hit, e.g. a whole computer lab behind one IP | Wait 10 minutes, or raise `RATE_LIMIT.max` in `src/actions/submit.ts` and redeploy. |

@@ -160,6 +160,16 @@ describe("prisma/seed.ts", () => {
     });
     const { rows } = await admin.query("select abstract_deadline from public.site_settings");
     expect(rows[0].abstract_deadline).toEqual(new Date("2027-03-20T21:59:59Z"));
+    expect((await getFaculties()).map((f) => f.slug)).toEqual([
+      "physical-therapy",
+      "arts",
+      "nursing",
+      "computers-it",
+      "engineering",
+      "business-economics",
+      "dentistry",
+      "pharmacy",
+    ]);
     const themes = await getThemes();
     const perFaculty = (await getFaculties()).map((f) => [f.slug, themes.filter((t) => t.faculty_id === f.id).length]);
     expect(Object.fromEntries(perFaculty)).toEqual({

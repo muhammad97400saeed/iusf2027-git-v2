@@ -44,7 +44,7 @@ Rendering model: `cacheComponents` is **off** and pages are `force-dynamic`. Con
 /                         → 307 to /en or /ar (cookie, then Accept-Language)
 /[locale]                 Home: hero, date band, about + committee, 4 conference themes, 8 faculties, submission tracks + guidelines
 /[locale]/faculties       Faculty index
-/[locale]/faculties/[slug]  8 faculty pages (computers-it, engineering, physical-therapy, dentistry, pharmacy, nursing, business-economics, arts)
+/[locale]/faculties/[slug]  8 faculty pages, in tab order (physical-therapy, arts, nursing, computers-it, engineering, business-economics, dentistry, pharmacy)
 /[locale]/submit/abstract  Abstract form (?faculty=slug preselects)
 /[locale]/submit/project   Joint Collaborative Project form
 /[locale]/track            Public status tracking (reference + tracking key, or leader ID + WhatsApp; POST only)
@@ -100,7 +100,7 @@ prisma/
   seed.ts, seed-data.ts        initial content (npm run db:seed)
 prisma.config.ts               Prisma CLI settings; reads .env.local
 supabase/
-  migrations/                  9 ordered, idempotent SQL files: the source of truth for the database structure
+  migrations/                  13 ordered, idempotent SQL files: the source of truth for the database structure
   setup-all-in-one.sql         generated bundle for npm run db:setup and the SQL Editor
 scripts/                       create-admin, bundle-migrations, local-postgres, run-e2e
 tests/{unit,db,e2e}/
