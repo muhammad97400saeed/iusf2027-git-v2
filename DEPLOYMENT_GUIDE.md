@@ -161,7 +161,7 @@ Every file is **idempotent** (safe to run twice).
 >
 > **Upgrading from the version where an allowed faculty opened all its submissions?** Apply `20261217001000_cross_faculty_projects.sql`, `20261217001100_own_faculty_access.sql`, `20261217001200_joint_project_contacts.sql` and `20261219001300_faculty_order.sql` (below, *a single file*), then deploy. Check under **Admin users** that everyone except the Super Admins has an assigned faculty.
 >
-> **Upgrading from the version with the old faculty order (Computers & IT first)?** Apply `20261219001300_faculty_order.sql` (below, *a single file*). No deploy is needed for the order itself; the faculty order can also be set by hand under 🌐 **Faculties & themes** → each faculty → *Order*.
+> **Upgrading from the version with the old faculty order (Computers & IT first)?** Apply `20261219001300_faculty_order.sql` (below, *a single file*). No deploy is needed for the order itself; the faculty order can also be set under 🌐 **Faculties & themes** with the ↑ / ↓ arrows on each faculty.
 >
 > **Upgrading from a version without Prisma?** Add `DATABASE_URL` on Vercel (§11) **before** deploying this version, otherwise the site shows *This site needs to be configured*. Then apply `20261215000700_tighten_rights.sql` (below, *a single file*); it only removes rights that the website does not use. No seeding is needed.
 >

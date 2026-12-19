@@ -91,18 +91,31 @@ export function SubmitButton({
   className = "btn btn-primary",
   name,
   value,
+  label,
+  disabled = false,
 }: {
   children: React.ReactNode;
   pendingLabel?: string;
   className?: string;
   name?: string;
   value?: string;
+  /** Accessible name and tooltip, for buttons that show only an icon. */
+  label?: string;
+  disabled?: boolean;
 }) {
   const status = useFormStatus();
   const fromForm = useContext(PendingContext);
   const pending = fromForm ?? status.pending;
   return (
-    <button type="submit" className={className} disabled={pending} name={name} value={value}>
+    <button
+      type="submit"
+      className={className}
+      disabled={pending || disabled}
+      name={name}
+      value={value}
+      aria-label={label}
+      title={label}
+    >
       {pending && <span className="size-4 animate-spin rounded-full border-2 border-current/30 border-t-current" aria-hidden="true" />}
       {pending && pendingLabel ? pendingLabel : children}
     </button>
