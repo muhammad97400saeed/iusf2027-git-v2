@@ -1,11 +1,12 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
 import { guardAction } from "@/lib/auth/admin";
 import { dbError, type DbError } from "@/lib/db/errors";
 import { getDictionary } from "@/lib/i18n";
+import { PUBLIC_CONTENT_TAG } from "@/lib/data/public";
 import { FACULTY_ICONS } from "@/lib/data/types";
 import { fromCairoLocalInput, toDbDate } from "@/lib/format";
 import { bool, done, failed, int, lines, localeOf, optStr, str, type ActionState } from "@/lib/action-state";
@@ -15,7 +16,9 @@ const MAX_UPLOAD = 5 * 1024 * 1024;
 const IMAGE_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
 const BUCKET = "public-media";
 
+/** After every save: expire the shared public-content cache and re-render the site. */
 function refreshSite() {
+  updateTag(PUBLIC_CONTENT_TAG);
   revalidatePath("/", "layout");
 }
 
