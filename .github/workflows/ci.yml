@@ -1,0 +1,42 @@
+# Checks every push to main and every pull request: TypeScript, ESLint and
+# the unit tests (tests/unit). Vercel deploys main on its own; this run shows
+# on the commit on GitHub, with a red cross if a check fails.
+#
+# The database and browser suites (npm run test:db, test:e2e) need a local
+# PostgreSQL and Python/Chromium and are not run here.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Typecheck, lint, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26 # same major as the Vercel project
+          cache: npm
+
+      - run: npm ci # postinstall runs prisma generate (no database needed)
+
+      # Route types normally come from next dev / next build; tsc needs them.
+      - name: Generate Next.js route types
+        run: npx next typegen
+
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
