@@ -24,8 +24,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   cacheComponents: false,
   poweredByHeader: false,
-  // ExcelJS (and its zip dependencies) run as plain Node modules on the server.
-  serverExternalPackages: ["exceljs"],
+  // The Excel export library (and its zip dependencies) runs as a plain Node module on the server.
+  serverExternalPackages: ["write-excel-file"],
   images: {
     remotePatterns: supabaseHost
       ? [{ protocol: "https", hostname: supabaseHost, pathname: "/storage/v1/object/public/**" }]

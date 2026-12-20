@@ -32,7 +32,7 @@
 | Fonts | Readex Pro (Latin + Arabic, variable), Playfair Display 700 for English section headings, Newsreader italic / Noto Naskh Arabic for the tagline — self-hosted via Fontsource (no Google Fonts requests) |
 | Data | Supabase PostgreSQL through Prisma 7 (`@prisma/client` + `@prisma/adapter-pg`); Supabase Auth and Storage through `@supabase/ssr` + `@supabase/supabase-js` |
 | Validation | Shared rules in `src/lib/validation/` (zod + custom), re-checked in PostgreSQL |
-| Export | CSV (UTF-8 BOM, formula-injection safe) and Excel via ExcelJS |
+| Export | CSV (UTF-8 BOM, formula-injection safe) and Excel via write-excel-file (`toXlsx` in `src/lib/export.ts`) |
 | Tests | Vitest (unit, database/RLS), Playwright + Chrome (end-to-end) |
 | Hosting | Vercel (Node runtime), Supabase (any region; Frankfurt recommended) |
 

@@ -1,11 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-import ExcelJS from "exceljs";
 import { can, getAdminContext } from "@/lib/auth/admin";
 import { cleanFilters, exportSubmissions } from "@/lib/data/admin";
 import { dbError } from "@/lib/db/errors";
 import { getDictionary } from "@/lib/i18n";
 import { isLocale, type Locale } from "@/lib/i18n/config";
-import { membersTable, submissionsTable, toCsv } from "@/lib/export";
+import { membersTable, submissionsTable, toCsv, toXlsx } from "@/lib/export";
 
 export const dynamic = "force-dynamic";
 
@@ -48,28 +47,14 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  const wb = new ExcelJS.Workbook();
-  wb.creator = "IUSF 2027";
-  wb.created = new Date();
-  const addSheet = (title: string, table: { headers: string[]; rows: (string | number)[][] }) => {
-    const ws = wb.addWorksheet(title, { views: [{ state: "frozen", ySplit: 1, rightToLeft: locale === "ar" }] });
-    ws.addRow(table.headers);
-    for (const r of table.rows) ws.addRow(r);
-    const head = ws.getRow(1);
-    head.font = { bold: true, color: { argb: "FFFFFFFF" } };
-    head.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF654B99" } };
-    head.alignment = { vertical: "middle", wrapText: true };
-    ws.columns.forEach((col, i) => {
-      const longest = Math.max(table.headers[i]?.length ?? 10, ...table.rows.slice(0, 200).map((r) => String(r[i] ?? "").length));
-      col.width = Math.min(60, Math.max(12, longest + 2));
-      col.alignment = { vertical: "top", wrapText: longest > 60 };
-    });
-    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: table.headers.length } };
-  };
-  addSheet(type === "project" ? t.admin.submissions.projectsTitle : t.admin.submissions.abstractsTitle, main);
-  addSheet(t.admin.detail.members, membersTable(rows, t));
-  const buffer = await wb.xlsx.writeBuffer();
-  return new NextResponse(Buffer.from(buffer), {
+  const buffer = await toXlsx(
+    [
+      { title: type === "project" ? t.admin.submissions.projectsTitle : t.admin.submissions.abstractsTitle, table: main },
+      { title: t.admin.detail.members, table: membersTable(rows, t) },
+    ],
+    { rightToLeft: locale === "ar" },
+  );
+  return new NextResponse(new Uint8Array(buffer), {
     headers: {
       ...headers,
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

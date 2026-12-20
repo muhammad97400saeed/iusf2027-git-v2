@@ -1,3 +1,5 @@
+import writeXlsxFile, { type Row, type Sheet } from "write-excel-file/node";
+import { meta } from "write-excel-file/features";
 import type { SubmissionRow, SubmissionType } from "@/lib/data/admin";
 import type { Dictionary } from "@/lib/i18n/dictionaries/en";
 import { pick, type Locale } from "@/lib/i18n/config";
@@ -81,4 +83,43 @@ export function toCsv(table: ExportTable): string {
     return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return "﻿" + [table.headers, ...table.rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+}
+
+/** Excel limits a sheet name to 31 characters and forbids \ / ? * [ ] : */
+function sheetName(title: string) {
+  return title.replace(/[\\/?*[\]:]/g, " ").trim().slice(0, 31) || "Sheet";
+}
+
+/**
+ * Excel workbook with one worksheet per table: a bold header row in the forum
+ * colour, frozen and with filter buttons; right-to-left sheets for Arabic.
+ * Values are written as text or numbers, never as formulas.
+ */
+export async function toXlsx(sheets: { title: string; table: ExportTable }[], opts: { rightToLeft: boolean }): Promise<Buffer> {
+  const book: Sheet<Buffer>[] = sheets.map(({ title, table }) => {
+    const longest = table.headers.map((h, i) =>
+      Math.max(h.length, ...table.rows.slice(0, 200).map((r) => String(r[i] ?? "").length)),
+    );
+    const header: Row = table.headers.map((h) => ({
+      value: h,
+      fontWeight: "bold",
+      textColor: "#FFFFFF",
+      backgroundColor: "#654B99",
+      alignVertical: "center",
+      wrap: true,
+    }));
+    const body: Row[] = table.rows.map((r) =>
+      table.headers.map((_, i) => ({ value: r[i] ?? "", alignVertical: "top", wrap: longest[i] > 60 })),
+    );
+    return {
+      sheet: sheetName(title),
+      data: [header, ...body],
+      columns: longest.map((n) => ({ width: Math.min(60, Math.max(12, n + 2)) })),
+      stickyRowsCount: 1,
+      rightToLeft: opts.rightToLeft,
+      // `autoFilter: true` needs object rows; with arrays the range is explicit.
+      autoFilter: { from: { row: 1, column: 1 }, to: { row: body.length + 1, column: table.headers.length } },
+    };
+  });
+  return writeXlsxFile(book, { features: [meta({ creator: "IUSF 2027", created: new Date() })] }).toBuffer();
 }

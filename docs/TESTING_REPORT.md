@@ -97,7 +97,7 @@ The real Supabase CLI (Docker) and the PostgREST/GoTrue binaries could not be do
 | No broken routes | link crawl + 404 test | ✅ |
 | No exposed secrets | service key only read in `src/lib/env.ts` (throws if called in a browser) and server modules marked `server-only`; `.env*` git-ignored; grep shows no key in client code | ✅ |
 | Supabase RLS policies verified | 154 database tests (§4) | ✅ |
-| Vercel deployment configuration valid | standard Next.js project, no custom build settings, Node runtime, `serverExternalPackages` for ExcelJS; verified build without env vars | ✅ (live deploy is a manual step) |
+| Vercel deployment configuration valid | standard Next.js project, no custom build settings, Node runtime, `serverExternalPackages` for the Excel library (write-excel-file); verified build without env vars | ✅ (live deploy is a manual step) |
 
 ## 3. Unit tests (85) — `tests/unit`
 
@@ -191,7 +191,7 @@ Screenshots captured by this run are in `docs/screenshots/` (submissions in them
 | Prisma's driver sends times without their time zone: in a database that is not set to UTC (Supabase's default), a deadline would have been stored two hours early | Every query and the seeder run in UTC; the tests use a database set to Cairo time |
 | An unencoded `#` in the database password silently turned part of it into the host name | Such connection strings are refused with a message that says what to do |
 | After creating an admin with a temporary password, the form jumped back to *invitation link* but still showed the password field: the next admin would have been invited by e-mail instead | The choice and the field are reset together; covered by the E2E test |
-| Remaining: 5 moderate `glob` advisories via ExcelJS → archiver/rimraf | Not exploitable here (no globbing of user-controlled paths; workbooks are only written, in memory, for signed-in admins). Re-check with `npm audit` when ExcelJS publishes an update. |
+| 5 moderate `glob` advisories via ExcelJS → archiver (ExcelJS 4.4.0 is its latest release; npm's only fix was downgrading to 0.3.0) | 2026-12-20: ExcelJS replaced by write-excel-file, whose zip writer has no `glob`. Same workbook: two sheets, styled frozen header, filters, right-to-left for Arabic; compared cell by cell and opened in Excel; `tests/unit/export-xlsx.test.ts`. `npm audit`: 0 vulnerabilities. The `unzipper`/`uuid` overrides went with ExcelJS. |
 
 ## 7. How to re-run
 
